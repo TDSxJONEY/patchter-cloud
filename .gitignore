@@ -56,4 +56,7 @@ learning/
 .windsurf/
 skills-lock.json
 
+# --- local agent configs (design council etc.) ---
+.opencode/
+
 /src/generated/prisma
