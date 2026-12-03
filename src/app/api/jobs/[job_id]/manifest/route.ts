@@ -33,18 +33,22 @@ export async function GET(
     return Response.json({ error: "manifest already consumed" }, { status: 409 });
   }
 
-  const job = await prisma.job.findUnique({ where: { id: jobId } });
-  if (!job || !job.installationId || !job.repoFullName || !job.prNumber) {
+  const job = await prisma.job.findUnique({
+    where: { id: jobId },
+    include: { installation: true },
+  });
+  if (!job?.installation || !job.repoFullName || !job.prNumber) {
     return Response.json({ error: "job is missing review details" }, { status: 409 });
   }
 
   // Repo config lives on the Repo row keyed by (installation, full name).
   const repo = await prisma.repo.findFirst({
-    where: { installationId: job.installationId, fullName: job.repoFullName },
+    where: { installationId: job.installation.id, fullName: job.repoFullName },
   });
 
+  // Mint with the GITHUB installation id (on the relation), not the internal id.
   const { token: installationToken, expiresAt } = await mintInstallationToken(
-    job.installationId,
+    job.installation.appInstallationId,
   );
 
   return Response.json({
@@ -52,7 +56,7 @@ export async function GET(
     pr_number: job.prNumber,
     head_sha: job.headSha,
     goal: (job.goal ?? "").replace(/[\r\n]+/g, " ").trim(), // env-safe single line
-    installation_id: job.installationId,
+    installation_id: job.installation.appInstallationId,
     installation_token: installationToken,
     installation_token_expires_at: expiresAt.toISOString(),
     llm_keys: {

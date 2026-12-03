@@ -31,6 +31,7 @@ model Installation {
   users             User[]
   repos             Repo[]
   usageEvents       UsageEvent[]
+  jobs              Job[]
 }
 
 model Repo {
@@ -97,20 +98,21 @@ enum JobStatus {
 }
 
 model Job {
-  id               String    @id @default(cuid()) // doubles as the Actions job_id
-  deliveryId       String    @unique // X-GitHub-Delivery: webhook replays are no-ops
+  id               String        @id @default(cuid()) // doubles as the Actions job_id
+  deliveryId       String        @unique // X-GitHub-Delivery: webhook replays are no-ops
   event            String // pull_request | issue_comment | workflow_dispatch
   repoFullName     String?
   prNumber         Int?
   headSha          String?
-  goal             String? // review goal (PR title for pull_request events)
-  installationId   String? // App installation id the review runs under
-  status           JobStatus @default(queued)
-  attempts         Int       @default(0)
+  goal             String? // review goal (empty = engine default)
+  installation     Installation? @relation(fields: [installationId], references: [id])
+  installationId   String? // internal Installation.id (the app id lives on the relation)
+  status           JobStatus     @default(queued)
+  attempts         Int           @default(0)
   error            String?
-  manifestConsumed Boolean   @default(false) // single-use flag: HMAC manifest tokens are one-shot
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  manifestConsumed Boolean       @default(false) // single-use flag: HMAC manifest tokens are one-shot
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 }
 
 model UsageEvent {

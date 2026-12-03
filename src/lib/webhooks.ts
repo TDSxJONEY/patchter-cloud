@@ -51,9 +51,19 @@ async function handlePullRequest(
   const prNumber = Number(pr.number);
   const head = pr.head as Payload | undefined;
   const headSha = String(head?.sha ?? "");
-  const goal = String(pr.title ?? "Review this pull request");
+
+  // Installation first: Job.installationId is the INTERNAL Installation.id
+  // (the GitHub app installation id lives on the relation for token minting).
+  const installation = await prisma.installation.upsert({
+    where: { appInstallationId: installationId },
+    create: { appInstallationId: installationId, accountLogin: accountLogin(payload) },
+    update: {},
+  });
 
   // The job row is the idempotency gate: a replayed delivery collides here.
+  // Goal is empty for pull_request events — the engine's default goal
+  // ("correctness, security, maintainability") beats a PR title (learned live:
+  // a title-as-goal produced 7 findings vs 10-12 with the default).
   let jobId: string;
   try {
     const job = await prisma.job.create({
@@ -63,8 +73,7 @@ async function handlePullRequest(
         repoFullName,
         prNumber,
         headSha,
-        goal,
-        installationId,
+        installationId: installation.id,
       },
     });
     jobId = job.id;
@@ -75,11 +84,6 @@ async function handlePullRequest(
     throw error;
   }
 
-  const installation = await prisma.installation.upsert({
-    where: { appInstallationId: installationId },
-    create: { appInstallationId: installationId, accountLogin: accountLogin(payload) },
-    update: {},
-  });
   const repo = await prisma.repo.upsert({
     where: { installationId_fullName: { installationId: installation.id, fullName: repoFullName } },
     create: { installationId: installation.id, fullName: repoFullName },
@@ -87,7 +91,7 @@ async function handlePullRequest(
   });
   const pullRequest = await prisma.pullRequest.upsert({
     where: { repoId_number: { repoId: repo.id, number: prNumber } },
-    create: { repoId: repo.id, number: prNumber, headSha, title: goal },
+    create: { repoId: repo.id, number: prNumber, headSha, title: String(pr.title ?? "") },
     update: { headSha, state: "open" },
   });
   const review = await prisma.review.create({
