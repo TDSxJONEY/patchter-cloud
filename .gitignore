@@ -46,6 +46,9 @@ CLAUDE.md
 MEMORY.md
 .learning/
 
+# --- milestone learning system (local-only drills) ---
+learning/
+
 # --- agent tooling installed by prisma (local-only, regenerable) ---
 .agents/
 .claude/
