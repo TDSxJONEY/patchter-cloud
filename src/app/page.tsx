@@ -1,7 +1,6 @@
 /** Landing: sign-in entry. Server action keeps CSRF handling inside Auth.js.
- *  Already-signed-in visitors skip straight to the dashboard.
- *  io() opts the route out of the static shell (cacheComponents is on; the
- *  session read would otherwise hit Next 16's blocking-prerender check). */
+ *  Already-signed-in visitors skip straight to the dashboard. io() is a no-op
+ *  with cacheComponents off; kept as defense-in-depth. */
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/lib/auth";
