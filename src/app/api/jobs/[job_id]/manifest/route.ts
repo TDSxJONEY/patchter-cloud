@@ -68,15 +68,39 @@ export async function GET(
     pr_number: job.prNumber,
     head_sha: job.headSha,
     goal: (job.goal ?? "").replace(/[\r\n]+/g, " ").trim(), // env-safe single line
+    mode: job.mode, // review | ask | diagram
+    question: (job.question ?? "").replace(/[\r\n]+/g, " ").trim(),
+    prior_findings: await latestFindings(job.repoFullName, job.prNumber),
     installation_id: job.installation.appInstallationId,
     installation_token: installationToken,
     installation_token_expires_at: expiresAt.toISOString(),
     llm_keys: await resolveManifestKeys(job.installation.id),
     config: {
       focus: repo?.focus ?? "correctness, security, maintainability",
+      strictness: repo?.strictness ?? "balanced",
+      ignore_paths: repo?.ignorePaths ?? [],
       deny_extra: repo?.denyExtra ?? [],
+      custom_instructions: repo?.customInstructions ?? "",
       max_diff_lines_per_file: null,
     },
     manifest_ttl_seconds: MANIFEST_TTL_SECONDS,
   });
+}
+
+/** Latest successful review's findings — the context ask/diagram build on. */
+async function latestFindings(
+  repoFullName: string | null,
+  prNumber: number | null,
+): Promise<unknown[]> {
+  if (!repoFullName || !prNumber) return [];
+  const review = await prisma.review.findFirst({
+    where: {
+      mode: "review",
+      status: { in: ["success", "partial"] },
+      pr: { repo: { fullName: repoFullName }, number: prNumber },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { findings: true },
+  });
+  return Array.isArray(review?.findings) ? (review.findings as unknown[]) : [];
 }
