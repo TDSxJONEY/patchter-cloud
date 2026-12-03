@@ -45,3 +45,11 @@ AGENTS.md
 CLAUDE.md
 MEMORY.md
 .learning/
+
+# --- agent tooling installed by prisma (local-only, regenerable) ---
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
+
+/src/generated/prisma
