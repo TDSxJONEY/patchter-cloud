@@ -126,7 +126,7 @@ export default async function DashboardPage() {
       {/* KPI cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard label="Reviews today" value={String(counts.todayReviews)} sub={`of ${quotaCap} daily cap`} />
-        <KpiCard label="Total reviews" value={String(counts.reviews)} sub={`${counts.totalReviews} counted runs`} />
+        <KpiCard label="Total reviews" value={String(counts.reviews)} sub={`${counts.totalReviews} counted against quota`} />
         <KpiCard label="Tokens used" value={counts.totalTokens.toLocaleString()} sub="all time" />
         <KpiCard label="Repos watched" value={String(counts.repos)} sub={`${counts.installations} installations`} />
       </div>

@@ -348,13 +348,13 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
             >
               <Download size={14} /> Download trace.json
             </a>
-            <dl className="grid flex-1 grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <Meta label="Review id" value={review.id.slice(-8)} mono />
-              <Meta label="Provider" value={review.provider ?? "—"} mono />
-              <Meta label="LLM calls" value={String(review.llmCalls)} />
-              <Meta label="Tokens" value={review.tokens.toLocaleString()} />
-            </dl>
           </div>
+          <dl className="grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-2">
+            <Meta label="Review id" value={review.id.slice(-8)} mono />
+            <Meta label="Provider" value={review.provider ?? "—"} mono />
+            <Meta label="LLM calls" value={String(review.llmCalls)} />
+            <Meta label="Tokens" value={review.tokens.toLocaleString()} />
+          </dl>
         </div>
       </TabsContent>
       </Tabs>
@@ -364,10 +364,11 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
 }
 
 function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  // inline label/value with a fixed label column so every row shares one gridline
   return (
-    <div>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className={`mt-0.5 ${mono ? "font-mono text-xs" : ""}`}>{value}</dd>
+    <div className="flex items-baseline gap-3">
+      <dt className="w-20 shrink-0 text-xs text-muted">{label}</dt>
+      <dd className={`min-w-0 ${mono ? "font-mono text-xs" : "text-sm"}`}>{value}</dd>
     </div>
   );
 }
