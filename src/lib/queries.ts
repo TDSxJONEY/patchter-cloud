@@ -11,6 +11,8 @@ export type DashboardReview = {
   findingsCount: number;
   tokens: number;
   provider: string | null;
+  trigger: string; // "pr" | "comment"
+  mode: string; // "review" | "ask" | "diagram"
   finishedAt: Date | null;
   createdAt: Date;
 };
@@ -48,6 +50,8 @@ export async function listReviews(take = 50): Promise<DashboardReview[]> {
       : 0,
     tokens: review.tokens,
     provider: review.provider,
+    trigger: review.trigger,
+    mode: review.mode,
     finishedAt: review.finishedAt,
     createdAt: review.createdAt,
   }));

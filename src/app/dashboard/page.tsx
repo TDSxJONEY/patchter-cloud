@@ -1,4 +1,4 @@
-/** Dashboard overview: installations, repos (with enable toggle), recent reviews. */
+/** Overview: KPI cards, quota gauge, repos with rules drawer, failure feed. */
 import Link from "next/link";
 import {
   getDashboardCounts,
@@ -6,16 +6,9 @@ import {
   listRecentFailures,
   listReviews,
 } from "@/lib/queries";
-import {
-  Badge,
-  Card,
-  CardHeader,
-  EmptyState,
-  StatusBadge,
-  Table,
-  Td,
-  Th,
-} from "@/components/ui";
+import { toggleRepoEnabled } from "@/lib/actions";
+import { Badge, Card, CardHeader, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { RepoRulesDrawer, type RepoRuleValues } from "./repo-rules-drawer";
 
 function relativeTime(date: Date | null): string {
   if (!date) return "—";
@@ -35,129 +28,164 @@ export default async function DashboardPage() {
     listRecentFailures(6),
   ]);
 
+  const quotaUsed = counts.todayReviews;
+  const quotaCap = installations.reduce((max, i) => {
+    const caps = i.repos.map((r) => r.dailyCap);
+    return caps.length ? Math.max(max, ...caps) : max;
+  }, 50);
+  const quotaPct = Math.min(100, Math.round((quotaUsed / quotaCap) * 100));
+
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Overview</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {counts.installations} installation{counts.installations === 1 ? "" : "s"} ·{" "}
-          {counts.repos} repos · {counts.reviews} reviews · {counts.todayReviews} today ·{" "}
-          {counts.totalTokens.toLocaleString()} tokens used
+        <h1 className="text-2xl font-bold">Overview</h1>
+        <p className="mt-1 text-sm text-muted">
+          Agent activity across your installations.
         </p>
       </div>
 
-      {failures.length > 0 ? (
+      {/* KPI cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard label="Reviews today" value={String(counts.todayReviews)} sub={`of ${quotaCap} daily cap`} />
+        <KpiCard label="Total reviews" value={String(counts.reviews)} sub={`${counts.totalReviews} counted runs`} />
+        <KpiCard label="Tokens used" value={counts.totalTokens.toLocaleString()} sub="all time" />
+        <KpiCard label="Repos watched" value={String(counts.repos)} sub={`${counts.installations} installations`} />
+      </div>
+
+      {/* quota gauge */}
+      <Card>
+        <CardHeader title="Daily quota" subtitle={`${quotaUsed} / ${quotaCap} attempts today`} />
+        <div className="px-5 py-4">
+          <div className="h-2 overflow-hidden rounded-full bg-surface-raised">
+            <div
+              className={`h-full rounded-full ${quotaPct > 80 ? "bg-rose-500" : "bg-accent"}`}
+              style={{ width: `${Math.max(quotaPct, 1)}%` }}
+            />
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            Attempts count at dispatch — a failing review still spends quota, because the
+            LLM call already happened.
+          </p>
+        </div>
+      </Card>
+
+      {/* installations + repos */}
+      {installations.map((installation) => (
+        <Card key={installation.id}>
+          <CardHeader
+            title={installation.accountLogin}
+            subtitle={`GitHub installation ${installation.appInstallationId}`}
+            action={
+              installation.suspended ? (
+                <Badge tone="red">suspended</Badge>
+              ) : (
+                <Badge tone="green">active</Badge>
+              )
+            }
+          />
+          {installation.repos.length === 0 ? (
+            <p className="px-5 py-10 text-center text-sm text-muted">
+              No repos selected — add them in your GitHub App settings.
+            </p>
+          ) : (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Repository</Th>
+                  <Th>PRs</Th>
+                  <Th>Rules</Th>
+                  <Th>Status</Th>
+                  <Th />
+                </tr>
+              </thead>
+              <tbody>
+                {installation.repos.map((repo) => (
+                  <tr key={repo.id}>
+                    <Td className="font-medium">{repo.fullName}</Td>
+                    <Td className="text-muted">{repo._count.pullRequests}</Td>
+                    <Td className="text-xs text-muted">
+                      {repo.strictness}
+                      {repo.ignorePaths.length > 0 ? ` · ${repo.ignorePaths.length} ignore globs` : ""}
+                      {repo.customInstructions ? " · custom instructions" : ""}
+                    </Td>
+                    <Td>
+                      {repo.enabled ? (
+                        <Badge tone="green">active</Badge>
+                      ) : (
+                        <Badge tone="slate">paused</Badge>
+                      )}
+                    </Td>
+                    <Td>
+                      <div className="flex justify-end gap-1">
+                        <RepoRulesDrawer repo={repo as RepoRuleValues} />
+                        <form
+                          action={async () => {
+                            "use server";
+                            await toggleRepoEnabled(repo.id, !repo.enabled);
+                          }}
+                        >
+                          <button
+                            type="submit"
+                            className="rounded px-2 py-1 text-xs text-muted hover:bg-surface-raised"
+                          >
+                            {repo.enabled ? "pause" : "resume"}
+                          </button>
+                        </form>
+                      </div>
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+      ))}
+
+      {/* failure feed */}
+      {failures.length > 0 && (
         <Card>
           <CardHeader
             title="Blocked & failed runs"
-            subtitle="Quota, missing keys, paused repos, and dispatch failures — never silent"
+            subtitle="Quota, missing keys, paused repos, dispatch failures — never silent"
           />
-          <ul className="divide-y divide-slate-50">
+          <ul className="divide-y divide-border">
             {failures.map((job) => (
               <li key={job.id} className="flex items-start justify-between px-5 py-3 text-sm">
                 <div>
-                  <span className="font-medium text-slate-800">
+                  <span className="font-medium">
                     {job.repoFullName}#{job.prNumber}
-                  </span>
-                  <span className="ml-2 text-rose-600">{job.error ?? "failed"}</span>
+                  </span>{" "}
+                  <span className="font-mono text-xs text-muted">{job.mode}</span>
+                  <span className="ml-2 text-rose-400">{job.error ?? "failed"}</span>
                 </div>
-                <span className="shrink-0 text-xs text-slate-400">
+                <span className="shrink-0 text-xs text-muted">
                   {job.updatedAt.toISOString().slice(0, 16).replace("T", " ")}
                 </span>
               </li>
             ))}
           </ul>
         </Card>
-      ) : null}
-
-      {/* Installations + repos */}
-      {installations.length === 0 ? (
-        <Card>
-          <EmptyState>
-            No installations yet. Install the Patchter GitHub App on an account, then
-            sign out and back in to sync.
-          </EmptyState>
-        </Card>
-      ) : (
-        installations.map((installation) => (
-          <Card key={installation.id}>
-            <CardHeader
-              title={`${installation.accountLogin}`}
-              subtitle={`GitHub installation ${installation.appInstallationId}${installation.suspended ? " · suspended" : ""}`}
-              action={
-                installation.suspended ? <Badge tone="red">suspended</Badge> : <Badge tone="green">active</Badge>
-              }
-            />
-            {installation.repos.length === 0 ? (
-              <EmptyState>
-                No repos selected for this installation. Add repositories in your
-                GitHub App settings — new PR events appear here automatically.
-              </EmptyState>
-            ) : (
-              <Table>
-                <thead>
-                  <tr>
-                    <Th>Repository</Th>
-                    <Th>PRs seen</Th>
-                    <Th>Status</Th>
-                    <Th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {installation.repos.map((repo) => (
-                    <tr key={repo.id}>
-                      <Td className="font-medium text-slate-800">{repo.fullName}</Td>
-                      <Td className="text-slate-500">{repo._count.pullRequests}</Td>
-                      <Td>
-                        {repo.enabled ? (
-                          <Badge tone="green">reviewing</Badge>
-                        ) : (
-                          <Badge tone="slate">paused</Badge>
-                        )}
-                      </Td>
-                      <Td className="text-right">
-                        <form
-                          action={async () => {
-                            "use server";
-                            const { toggleRepoEnabled } = await import("@/lib/actions");
-                            await toggleRepoEnabled(repo.id, !repo.enabled);
-                          }}
-                        >
-                          <button
-                            type="submit"
-                            className="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
-                          >
-                            {repo.enabled ? "pause" : "resume"}
-                          </button>
-                        </form>
-                      </Td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            )}
-          </Card>
-        ))
       )}
 
-      {/* Recent reviews */}
+      {/* recent reviews */}
       <Card>
         <CardHeader
           title="Recent reviews"
           action={
-            <Link href="/dashboard/reviews" className="text-xs text-sky-600 hover:underline">
+            <Link href="/dashboard/reviews" className="text-xs text-accent hover:underline">
               View all
             </Link>
           }
         />
         {recentReviews.length === 0 ? (
-          <EmptyState>No reviews yet — open a pull request in a selected repo.</EmptyState>
+          <p className="px-5 py-10 text-center text-sm text-muted">No reviews yet.</p>
         ) : (
           <Table>
             <thead>
               <tr>
                 <Th>Repository</Th>
                 <Th>PR</Th>
+                <Th>Trigger</Th>
                 <Th>Status</Th>
                 <Th>Findings</Th>
                 <Th>Tokens</Th>
@@ -167,21 +195,26 @@ export default async function DashboardPage() {
             <tbody>
               {recentReviews.map((review) => (
                 <tr key={review.id}>
-                  <Td className="text-slate-700">{review.repoFullName}</Td>
+                  <Td>{review.repoFullName}</Td>
                   <Td>
                     <Link
                       href={`/dashboard/reviews/${review.id}`}
-                      className="text-sky-600 hover:underline"
+                      className="text-accent hover:underline"
                     >
                       #{review.prNumber}
                     </Link>
                   </Td>
                   <Td>
+                    <Badge tone={review.trigger === "comment" ? "blue" : "slate"}>
+                      {review.trigger === "comment" ? review.mode : "PR"}
+                    </Badge>
+                  </Td>
+                  <Td>
                     <StatusBadge status={review.status} />
                   </Td>
-                  <Td className="text-slate-500">{review.findingsCount}</Td>
-                  <Td className="text-slate-500">{review.tokens.toLocaleString()}</Td>
-                  <Td className="text-slate-400">{relativeTime(review.finishedAt)}</Td>
+                  <Td className="text-muted">{review.findingsCount}</Td>
+                  <Td className="text-muted">{review.tokens.toLocaleString()}</Td>
+                  <Td className="text-muted">{relativeTime(review.finishedAt)}</Td>
                 </tr>
               ))}
             </tbody>
@@ -189,5 +222,17 @@ export default async function DashboardPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+function KpiCard({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <Card>
+      <div className="px-5 py-4">
+        <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
+        <p className="mt-1.5 text-2xl font-bold tabular-nums">{value}</p>
+        <p className="mt-0.5 text-xs text-muted">{sub}</p>
+      </div>
+    </Card>
   );
 }

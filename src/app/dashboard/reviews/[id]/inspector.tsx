@@ -1,0 +1,288 @@
+"use client";
+
+/** Review Inspector: Rendered Output / Findings / Execution Trace / Download. */
+
+import { useState } from "react";
+import { Download } from "lucide-react";
+import { MermaidBlock } from "@/components/mermaid-block";
+import { Badge, SeverityBadge, StatusBadge, cn } from "@/components/ui";
+
+type Finding = {
+  file: string;
+  line: number | null;
+  severity: string;
+  category: string;
+  message: string;
+  suggested_fix: string;
+  evidence: string;
+};
+
+type TraceReport = {
+  plan?: { rationale?: string; steps?: Array<{ description: string; tool: string }> };
+  steps?: Array<{
+    description: string;
+    tool: string;
+    status: string;
+    attempts: number;
+    error?: string;
+  }>;
+  changes?: Array<{ filename: string; status: string; additions: number; deletions: number }>;
+  file_summaries?: Record<string, string>;
+  summary?: string;
+};
+
+export type InspectorReview = {
+  id: string;
+  status: string;
+  trigger: string;
+  mode: string;
+  summary: string | null;
+  error: string | null;
+  provider: string | null;
+  llmCalls: number;
+  tokens: number;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+  repoFullName: string;
+  prNumber: number;
+  prTitle: string;
+  prHeadSha: string;
+  findings: Finding[];
+  trace: TraceReport | null;
+};
+
+const TABS = ["Rendered Output", "Findings", "Execution Trace", "Download"] as const;
+type Tab = (typeof TABS)[number];
+
+/** Extract the first ```mermaid fence from any text field (answers, summaries). */
+function extractMermaid(text: string): string | null {
+  const match = text.match(/```mermaid\s*([\s\S]*?)```/);
+  return match ? match[1].trim() : null;
+}
+
+export function ReviewInspector({ review }: { review: InspectorReview }) {
+  const [tab, setTab] = useState<Tab>("Rendered Output");
+  const mermaid = extractMermaid(JSON.stringify(review.trace ?? "") + (review.summary ?? ""));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">
+            {review.repoFullName}#{review.prNumber}
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            {review.prTitle} · head <code className="font-mono text-xs">{review.prHeadSha.slice(0, 10)}</code>
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <StatusBadge status={review.status} />
+          <Badge tone={review.trigger === "comment" ? "blue" : "slate"}>{review.mode}</Badge>
+          <a
+            href={`/dashboard/reviews/${review.id}/trace`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-raised"
+          >
+            <Download size={13} /> trace.json
+          </a>
+        </div>
+      </div>
+
+      <div className="flex gap-1 border-b border-border">
+        {TABS.map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setTab(item)}
+            className={cn(
+              "-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors",
+              tab === item
+                ? "border-accent text-foreground"
+                : "border-transparent text-muted hover:text-foreground",
+            )}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      {tab === "Rendered Output" && (
+        <div className="space-y-5">
+          {review.summary ? (
+            <section>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                Walkthrough
+              </h2>
+              <p className="mt-2 text-sm leading-7">{review.summary}</p>
+            </section>
+          ) : null}
+
+          {review.trace?.changes?.length ? (
+            <section>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Changes</h2>
+              <div className="mt-2 overflow-x-auto rounded-lg border border-border">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs text-muted">
+                      <th className="px-4 py-2">File</th>
+                      <th className="px-4 py-2">Summary</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {review.trace.changes.map((change) => (
+                      <tr key={change.filename} className="border-b border-border/50">
+                        <td className="px-4 py-2 font-mono text-xs">{change.filename}</td>
+                        <td className="px-4 py-2 text-muted">
+                          {review.trace?.file_summaries?.[change.filename] ??
+                            `${change.status} · +${change.additions} / −${change.deletions}`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : null}
+
+          {mermaid ? (
+            <section>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                Diagram
+              </h2>
+              <MermaidBlock key={mermaid.length} code={mermaid} className="mt-2" />
+            </section>
+          ) : null}
+        </div>
+      )}
+
+      {tab === "Findings" && (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-xs text-muted">
+                <th className="px-4 py-2">Severity</th>
+                <th className="px-4 py-2">File</th>
+                <th className="px-4 py-2">Line</th>
+                <th className="px-4 py-2">Category</th>
+                <th className="px-4 py-2">Issue</th>
+                <th className="px-4 py-2">Fix</th>
+              </tr>
+            </thead>
+            <tbody>
+              {review.findings.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
+                    No findings recorded.
+                  </td>
+                </tr>
+              ) : (
+                [...review.findings]
+                  .sort(
+                    (a, b) =>
+                      ["critical", "high", "medium", "low", "info"].indexOf(a.severity) -
+                      ["critical", "high", "medium", "low", "info"].indexOf(b.severity),
+                  )
+                  .map((finding, index) => (
+                    <tr key={`${finding.file}-${finding.line}-${index}`} className="border-b border-border/50">
+                      <td className="px-4 py-2">
+                        <SeverityBadge severity={finding.severity} />
+                      </td>
+                      <td className="px-4 py-2 font-mono text-xs">{finding.file}</td>
+                      <td className="px-4 py-2 text-muted">{finding.line ?? "—"}</td>
+                      <td className="px-4 py-2 text-muted">{finding.category}</td>
+                      <td className="max-w-md px-4 py-2">
+                        {finding.message}
+                        {finding.evidence ? (
+                          <div className="mt-1 truncate font-mono text-xs text-muted">
+                            {finding.evidence}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="max-w-xs px-4 py-2 text-muted">{finding.suggested_fix}</td>
+                    </tr>
+                  ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === "Execution Trace" && (
+        <div className="space-y-4">
+          {review.error ? (
+            <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+              {review.error}
+            </p>
+          ) : null}
+          {review.trace?.plan?.rationale ? (
+            <p className="text-sm text-muted">
+              <span className="font-medium text-foreground">Plan —</span> {review.trace.plan.rationale}
+            </p>
+          ) : null}
+          <div className="divide-y divide-border rounded-lg border border-border">
+            {(review.trace?.plan?.steps ?? review.trace?.steps ?? []).map((step, index) => {
+              const outcome = review.trace?.steps?.[index];
+              return (
+                <div key={`${step.description}-${index}`} className="px-4 py-3 text-sm">
+                  <span className="mr-2">
+                    {outcome?.status === "completed"
+                      ? "✅"
+                      : outcome?.status === "failed"
+                        ? "❌"
+                        : outcome
+                          ? "⏭️"
+                          : "•"}
+                  </span>
+                  <code className="mr-2 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-muted">
+                    {step.tool}
+                  </code>
+                  {step.description}
+                  {outcome && outcome.attempts > 1 ? (
+                    <span className="ml-2 text-xs text-amber-400">
+                      recovered after {outcome.attempts} attempts
+                    </span>
+                  ) : null}
+                  {outcome?.error ? (
+                    <div className="ml-7 mt-1 text-xs text-rose-400">{outcome.error}</div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+          {!review.trace ? <p className="text-sm text-muted">No trace recorded.</p> : null}
+        </div>
+      )}
+
+      {tab === "Download" && (
+        <div className="space-y-4">
+          <p className="text-sm text-muted">
+            The full structured run — plan, every step outcome, findings, usage, and the
+            report the engine produced on the runner.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <a
+              href={`/dashboard/reviews/${review.id}/trace`}
+              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-background hover:bg-accent-strong"
+            >
+              <Download size={14} /> Download trace.json
+            </a>
+            <dl className="grid flex-1 grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <Meta label="Review id" value={review.id.slice(-8)} mono />
+              <Meta label="Provider" value={review.provider ?? "—"} mono />
+              <Meta label="LLM calls" value={String(review.llmCalls)} />
+              <Meta label="Tokens" value={review.tokens.toLocaleString()} />
+            </dl>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className={`mt-0.5 ${mono ? "font-mono text-xs" : ""}`}>{value}</dd>
+    </div>
+  );
+}
