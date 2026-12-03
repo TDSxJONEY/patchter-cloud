@@ -7,7 +7,8 @@
  */
 
 import { PrismaNeon } from "@prisma/adapter-neon";
-import { PrismaClient } from "@/generated/prisma";
+// Prisma 7's new generator emits no index barrel — client.ts is the entry.
+import { PrismaClient } from "@/generated/prisma/client";
 import { requireEnv } from "./env";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
