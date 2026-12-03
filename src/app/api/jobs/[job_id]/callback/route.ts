@@ -81,17 +81,19 @@ export async function POST(
     }),
   ]);
 
-  // Usage counters feed the daily quota (Phase 5).
-  if (job.installationId && status !== "failed") {
+  // Token usage only. The REVIEW count was already incremented at dispatch
+  // time (attempts cost money whether they succeed or not), so a callback
+  // retry or a failed run can never double-count or dodge the quota.
+  if (job.installationId) {
     await prisma.usageEvent.upsert({
       where: { installationId_date: { installationId: job.installationId, date: today() } },
       create: {
         installationId: job.installationId,
         date: today(),
-        reviews: 1,
+        reviews: 0,
         tokens: body.tokens ?? 0,
       },
-      update: { reviews: { increment: 1 }, tokens: { increment: body.tokens ?? 0 } },
+      update: { tokens: { increment: body.tokens ?? 0 } },
     });
   }
 

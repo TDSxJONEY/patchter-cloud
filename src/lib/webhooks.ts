@@ -131,6 +131,14 @@ async function handlePullRequest(
     try {
       await dispatchReviewJob({ jobId, installationId });
       await prisma.job.update({ where: { id: jobId }, data: { status: "dispatched" } });
+      // Count the ATTEMPT against the daily quota here, not at callback: a
+      // failing review (bad key, engine crash) must not be a free retry —
+      // money is spent on the attempt, whether or not it succeeds.
+      await prisma.usageEvent.upsert({
+        where: { installationId_date: { installationId: installation.id, date: new Date(new Date().toISOString().slice(0, 10)) } },
+        create: { installationId: installation.id, date: new Date(new Date().toISOString().slice(0, 10)), reviews: 1 },
+        update: { reviews: { increment: 1 } },
+      });
       return { handled: true, detail: `job ${jobId} dispatched for ${repoFullName}#${prNumber}` };
     } catch (error) {
       await prisma.job.update({
