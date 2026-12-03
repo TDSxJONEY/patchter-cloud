@@ -103,6 +103,8 @@ model Job {
   repoFullName     String?
   prNumber         Int?
   headSha          String?
+  goal             String? // review goal (PR title for pull_request events)
+  installationId   String? // App installation id the review runs under
   status           JobStatus @default(queued)
   attempts         Int       @default(0)
   error            String?
