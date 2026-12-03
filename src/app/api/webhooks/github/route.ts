@@ -3,11 +3,11 @@
  *
  * Order matters: read the RAW body -> verify signature -> then parse. Any
  * unverified payload is rejected with 401 and never touched. Verified
- * deliveries are acknowledged immediately (GitHub times out after 10s) —
- * durable handling (dedupe + dispatch) lands in Phase 2.
+ * deliveries go straight into durable processing (job row = idempotency gate).
  */
 
 import { requireEnv } from "@/lib/env";
+import { processWebhookEvent } from "@/lib/webhooks";
 import {
   DELIVERY_HEADER,
   EVENT_HEADER,
@@ -27,35 +27,20 @@ export async function POST(request: Request): Promise<Response> {
   const deliveryId = request.headers.get(DELIVERY_HEADER) ?? "unknown";
 
   // Parsing happens only after verification.
-  let payload: unknown = null;
+  let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(rawBody);
   } catch {
     return Response.json({ error: "invalid JSON body" }, { status: 400 });
   }
 
-  const summary = summarize(event, payload as Record<string, unknown>);
-  // intake visibility until the jobs pipeline lands in Phase 2
-  console.log(`[webhook] ${event} delivery=${deliveryId} ${summary}`);
-
-  return Response.json({
-    ok: true,
-    event,
-    deliveryId,
-    action: (payload as Record<string, unknown>).action ?? null,
-  });
-}
-
-function summarize(event: string, payload: Record<string, unknown>): string {
-  const repo = (payload.repository as Record<string, unknown> | undefined)?.full_name;
-  const pr = payload.pull_request as Record<string, unknown> | undefined;
-  const action = payload.action;
-  const parts = [String(action ?? event)];
-  if (repo) parts.push(`repo=${repo}`);
-  if (pr?.number !== undefined) parts.push(`pr=${pr.number}`);
-  if (event === "installation" && payload.installation) {
-    const inst = payload.installation as Record<string, unknown>;
-    parts.push(`installation=${inst.id}`);
+  try {
+    const outcome = await processWebhookEvent(event, payload, deliveryId);
+    return Response.json({ ok: true, event, deliveryId, ...outcome });
+  } catch (error) {
+    // A processing failure must still not make GitHub redeliver forever:
+    // log loudly, ack with 500 semantics via detail, and let the sweeper retry.
+    console.error(`[webhook] ${event} ${deliveryId} failed:`, error);
+    return Response.json({ ok: false, event, deliveryId, error: String(error) }, { status: 500 });
   }
-  return parts.join(" ");
 }

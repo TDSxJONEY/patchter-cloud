@@ -1,0 +1,69 @@
+/**
+ * GET /api/jobs/{job_id}/manifest — the secure handoff to the runner.
+ *
+ * The runner presents {jobId}.{exp}.{token}. We verify it, consume the job's
+ * single-use manifest flag, and return everything needed to run the review:
+ * which PR, a fresh installation token, BYOK LLM keys, and repo config.
+ *
+ * Order matters: token check -> single-use consumption (conditional update,
+ * so two racing fetches can't both win) -> mint token -> respond.
+ */
+
+import { mintInstallationToken } from "@/lib/github/app";
+import { optionalEnv } from "@/lib/env";
+import { MANIFEST_TTL_SECONDS, parseBearer, verifyJobToken } from "@/lib/jobs";
+import { prisma } from "@/lib/db";
+
+export async function GET(
+  request: Request,
+  ctx: RouteContext<"/api/jobs/[job_id]/manifest">,
+): Promise<Response> {
+  const { job_id: jobId } = await ctx.params;
+  const bearer = parseBearer(request.headers.get("authorization"));
+  if (!bearer || bearer.jobId !== jobId || !verifyJobToken(jobId, bearer.exp, bearer.token)) {
+    return Response.json({ error: "invalid job token" }, { status: 401 });
+  }
+
+  // Single-use: a conditional update makes replay a race with one winner.
+  const consumed = await prisma.job.updateMany({
+    where: { id: jobId, manifestConsumed: false },
+    data: { manifestConsumed: true, status: "running" },
+  });
+  if (consumed.count === 0) {
+    return Response.json({ error: "manifest already consumed" }, { status: 409 });
+  }
+
+  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!job || !job.installationId || !job.repoFullName || !job.prNumber) {
+    return Response.json({ error: "job is missing review details" }, { status: 409 });
+  }
+
+  // Repo config lives on the Repo row keyed by (installation, full name).
+  const repo = await prisma.repo.findFirst({
+    where: { installationId: job.installationId, fullName: job.repoFullName },
+  });
+
+  const { token: installationToken, expiresAt } = await mintInstallationToken(
+    job.installationId,
+  );
+
+  return Response.json({
+    repo: job.repoFullName,
+    pr_number: job.prNumber,
+    head_sha: job.headSha,
+    goal: (job.goal ?? "").replace(/[\r\n]+/g, " ").trim(), // env-safe single line
+    installation_id: job.installationId,
+    installation_token: installationToken,
+    installation_token_expires_at: expiresAt.toISOString(),
+    llm_keys: {
+      nvidia: optionalEnv("PATCHER_BETA_NVIDIA_API_KEY", ""),
+      openrouter: optionalEnv("PATCHER_BETA_OPENROUTER_API_KEY", ""),
+    },
+    config: {
+      focus: repo?.focus ?? "correctness, security, maintainability",
+      deny_extra: repo?.denyExtra ?? [],
+      max_diff_lines_per_file: null,
+    },
+    manifest_ttl_seconds: MANIFEST_TTL_SECONDS,
+  });
+}
