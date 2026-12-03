@@ -1,4 +1,9 @@
-/** Dashboard chrome: top nav + session sign-out (server action, no client JS). */
+/** Dashboard chrome: top nav + session sign-out (server action, no client JS).
+ *  `dynamic` exports are banned under cacheComponents, so the segment opts out
+ *  of the static shell with await io() before the session read — without it
+ *  every dashboard route logs a dev-tools issue (Auth.js uses
+ *  crypto.getRandomValues during prerender, which Next 16 blocks). */
+import { io } from "next/cache";
 import Link from "next/link";
 import { auth, signOut } from "@/lib/auth";
 
@@ -7,6 +12,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  await io();
   const session = await auth();
   return (
     <div className="min-h-screen bg-slate-50">

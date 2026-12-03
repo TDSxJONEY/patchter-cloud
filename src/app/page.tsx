@@ -1,7 +1,15 @@
-/** Landing: sign-in entry. Server action keeps CSRF handling inside Auth.js. */
-import { signIn } from "@/lib/auth";
+/** Landing: sign-in entry. Server action keeps CSRF handling inside Auth.js.
+ *  Already-signed-in visitors skip straight to the dashboard.
+ *  io() opts the route out of the static shell (cacheComponents is on; the
+ *  session read would otherwise hit Next 16's blocking-prerender check). */
+import { io } from "next/cache";
+import { redirect } from "next/navigation";
+import { auth, signIn } from "@/lib/auth";
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  await io();
+  const session = await auth();
+  if (session?.user) redirect("/dashboard");
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6">
       <p className="text-sm font-medium text-sky-600">Patchter Cloud 🩹</p>
@@ -18,7 +26,7 @@ export default function LandingPage() {
         className="mt-8"
         action={async () => {
           "use server";
-          await signIn("github");
+          await signIn("github", { redirectTo: "/dashboard" });
         }}
       >
         <button
