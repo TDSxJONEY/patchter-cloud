@@ -1,0 +1,79 @@
+/** Dashboard read models. Server components only — these never ship to the client. */
+
+import { prisma } from "./db";
+
+export type DashboardReview = {
+  id: string;
+  status: string;
+  repoFullName: string;
+  prNumber: number;
+  prTitle: string;
+  findingsCount: number;
+  tokens: number;
+  provider: string | null;
+  finishedAt: Date | null;
+  createdAt: Date;
+};
+
+export async function listInstallationsWithRepos() {
+  return prisma.installation.findMany({
+    include: {
+      repos: {
+        include: { _count: { select: { pullRequests: true } } },
+        orderBy: { fullName: "asc" },
+      },
+    },
+    orderBy: { accountLogin: "asc" },
+  });
+}
+
+export async function listReviews(take = 50): Promise<DashboardReview[]> {
+  const reviews = await prisma.review.findMany({
+    take,
+    orderBy: { createdAt: "desc" },
+    include: {
+      pr: {
+        include: { repo: true },
+      },
+    },
+  });
+  return reviews.map((review) => ({
+    id: review.id,
+    status: review.status,
+    repoFullName: review.pr.repo.fullName,
+    prNumber: review.pr.number,
+    prTitle: review.pr.title,
+    findingsCount: Array.isArray(review.findings)
+      ? (review.findings as unknown[]).length
+      : 0,
+    tokens: review.tokens,
+    provider: review.provider,
+    finishedAt: review.finishedAt,
+    createdAt: review.createdAt,
+  }));
+}
+
+export async function getReviewDetail(id: string) {
+  return prisma.review.findUnique({
+    where: { id },
+    include: {
+      pr: { include: { repo: { include: { installation: true } } } },
+    },
+  });
+}
+
+export async function getDashboardCounts() {
+  const [installations, repos, reviews, findings] = await Promise.all([
+    prisma.installation.count(),
+    prisma.repo.count(),
+    prisma.review.count(),
+    prisma.usageEvent.aggregate({ _sum: { reviews: true, tokens: true } }),
+  ]);
+  return {
+    installations,
+    repos,
+    reviews,
+    totalReviews: findings._sum.reviews ?? 0,
+    totalTokens: findings._sum.tokens ?? 0,
+  };
+}
