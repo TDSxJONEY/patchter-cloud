@@ -3,7 +3,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "./db";
-import { removeInstallationKey, saveInstallationKey } from "./byok";
+import { removeInstallationKey } from "./byok";
 
 export async function toggleRepoEnabled(repoId: string, enabled: boolean): Promise<void> {
   await prisma.repo.update({ where: { id: repoId }, data: { enabled } });
@@ -11,6 +11,14 @@ export async function toggleRepoEnabled(repoId: string, enabled: boolean): Promi
 }
 
 const VALID_STRICTNESS = ["relaxed", "balanced", "strict"] as const;
+
+export async function syncReposAction(formData: FormData): Promise<void> {
+  const installationId = String(formData.get("installationId") ?? "");
+  if (!installationId) return;
+  const { syncInstallationRepos } = await import("./github-sync");
+  await syncInstallationRepos(installationId);
+  revalidatePath("/dashboard");
+}
 
 export async function updateRepoRules(formData: FormData): Promise<void> {
   const repoId = String(formData.get("repoId") ?? "");
@@ -36,13 +44,26 @@ export async function updateRepoRules(formData: FormData): Promise<void> {
   revalidatePath("/dashboard");
 }
 
-export async function saveLlmKeyForm(formData: FormData): Promise<void> {
+export type KeyActionResult = { ok: boolean; message: string };
+
+/** Save & Verify: live GET /models first, encrypt only on a 200. */
+export async function saveAndVerifyLlmKeyForm(
+  formData: FormData,
+): Promise<KeyActionResult> {
   const installationId = String(formData.get("installationId") ?? "");
   const provider = String(formData.get("provider") ?? "") as "nvidia" | "openrouter";
   const apiKey = String(formData.get("apiKey") ?? "").trim();
-  if (!installationId || !apiKey) return;
+  if (!installationId || !apiKey) {
+    return { ok: false, message: "installation and key are required" };
+  }
+  const { verifyProviderKey, saveInstallationKey } = await import("./byok");
+  const verified = await verifyProviderKey(provider, apiKey);
+  if (!verified.ok) {
+    return { ok: false, message: verified.error ?? "key verification failed" };
+  }
   await saveInstallationKey(installationId, provider, apiKey);
   revalidatePath("/dashboard/settings");
+  return { ok: true, message: "Key verified and saved (encrypted at rest)" };
 }
 
 export async function removeLlmKeyForm(formData: FormData): Promise<void> {

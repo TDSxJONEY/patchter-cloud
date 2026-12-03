@@ -141,6 +141,7 @@ model LlmKey {
   installationId String
   provider       String // "nvidia" | "openrouter"
   encryptedKey   String // v1.<iv>.<authTag>.<ciphertext>
+  keyHint        String? // display-only last-4 preview (••••abcd)
   updatedAt      DateTime     @updatedAt
   createdAt      DateTime     @default(now())
 

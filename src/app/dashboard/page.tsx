@@ -1,12 +1,14 @@
-/** Overview: KPI cards, quota gauge, repos with rules drawer, failure feed. */
+/** Overview: setup banner, KPI cards, quota gauge, repos with rules drawer, failure feed. */
 import Link from "next/link";
+import { ArrowUpRight, CircleCheck, RefreshCw } from "lucide-react";
 import {
   getDashboardCounts,
   listInstallationsWithRepos,
   listRecentFailures,
   listReviews,
 } from "@/lib/queries";
-import { toggleRepoEnabled } from "@/lib/actions";
+import { syncReposAction, toggleRepoEnabled } from "@/lib/actions";
+import { installationKeyStatus } from "@/lib/byok";
 import { Badge, Card, CardHeader, StatusBadge, Table, Td, Th } from "@/components/ui";
 import { RepoRulesDrawer, type RepoRuleValues } from "./repo-rules-drawer";
 
@@ -27,6 +29,9 @@ export default async function DashboardPage() {
     listReviews(8),
     listRecentFailures(6),
   ]);
+  const keyStatuses = await Promise.all(
+    installations.map((installation) => installationKeyStatus(installation.id)),
+  );
 
   const quotaUsed = counts.todayReviews;
   const quotaCap = installations.reduce((max, i) => {
@@ -34,6 +39,30 @@ export default async function DashboardPage() {
     return caps.length ? Math.max(max, ...caps) : max;
   }, 50);
   const quotaPct = Math.min(100, Math.round((quotaUsed / quotaCap) * 100));
+
+  const appInstalled = installations.length > 0;
+  const keyVerified = keyStatuses.some(
+    (status) => status.nvidia.stored || status.openrouter.stored,
+  );
+  const reposActive = installations.some((i) => i.repos.some((r) => r.enabled));
+  const setupSteps = [
+    {
+      done: appInstalled,
+      label: "GitHub App installed",
+      action: { href: "https://github.com/settings/installations", label: "Install on GitHub ↗" },
+    },
+    {
+      done: keyVerified,
+      label: "BYOK LLM key verified",
+      action: { href: "/dashboard/settings", label: "Add a key →" },
+    },
+    {
+      done: reposActive,
+      label: "Repositories active",
+      action: { href: "#repos", label: "Manage below ↓" },
+    },
+  ];
+  const setupComplete = setupSteps.every((step) => step.done);
 
   return (
     <div className="space-y-8">
@@ -43,6 +72,55 @@ export default async function DashboardPage() {
           Agent activity across your installations.
         </p>
       </div>
+
+      {/* setup readiness */}
+      <Card>
+        <div className="px-5 py-4">
+          <details open={!setupComplete}>
+            <summary className="cursor-pointer text-sm font-semibold">
+              {setupComplete ? (
+                <span className="inline-flex items-center gap-2 text-emerald-400">
+                  <CircleCheck size={15} /> Setup complete — Patchter is reviewing
+                </span>
+              ) : (
+                <span>
+                  Finish setup{" "}
+                  <span className="text-muted">
+                    ({setupSteps.filter((s) => s.done).length}/3 done)
+                  </span>
+                </span>
+              )}
+            </summary>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              {setupSteps.map((step) => (
+                <div
+                  key={step.label}
+                  className="rounded-lg border border-border bg-background p-3"
+                >
+                  <div className="flex items-center gap-2 text-sm">
+                    {step.done ? (
+                      <CircleCheck size={14} className="text-emerald-400" />
+                    ) : (
+                      <span className="h-3.5 w-3.5 rounded-full border border-zinc-600" />
+                    )}
+                    <span className={step.done ? "text-muted line-through" : ""}>
+                      {step.label}
+                    </span>
+                  </div>
+                  {!step.done ? (
+                    <a
+                      href={step.action.href}
+                      className="mt-2 inline-block text-xs font-medium text-accent hover:underline"
+                    >
+                      {step.action.label}
+                    </a>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </details>
+        </div>
+      </Card>
 
       {/* KPI cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -70,17 +148,36 @@ export default async function DashboardPage() {
       </Card>
 
       {/* installations + repos */}
-      {installations.map((installation) => (
-        <Card key={installation.id}>
+      {installations.map((installation, index) => (
+        <Card key={installation.id} id="repos">
           <CardHeader
             title={installation.accountLogin}
-            subtitle={`GitHub installation ${installation.appInstallationId}`}
+            subtitle={`GitHub installation ${installation.appInstallationId}${keyStatuses[index] && (keyStatuses[index].nvidia.stored || keyStatuses[index].openrouter.stored) ? "" : " · no BYOK key"}`}
             action={
-              installation.suspended ? (
-                <Badge tone="red">suspended</Badge>
-              ) : (
-                <Badge tone="green">active</Badge>
-              )
+              <div className="flex flex-wrap items-center gap-2">
+                {installation.suspended ? (
+                  <Badge tone="red">suspended</Badge>
+                ) : (
+                  <Badge tone="green">active</Badge>
+                )}
+                <a
+                  href={`https://github.com/settings/installations/${installation.appInstallationId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted ring-1 ring-inset ring-border hover:bg-surface-raised hover:text-foreground"
+                >
+                  Manage Repos on GitHub <ArrowUpRight size={12} />
+                </a>
+                <form action={syncReposAction}>
+                  <input type="hidden" name="installationId" value={installation.id} />
+                  <button
+                    type="submit"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted ring-1 ring-inset ring-border hover:bg-surface-raised hover:text-foreground"
+                  >
+                    <RefreshCw size={12} /> Sync Repos
+                  </button>
+                </form>
+              </div>
             }
           />
           {installation.repos.length === 0 ? (

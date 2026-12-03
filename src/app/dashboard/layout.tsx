@@ -7,7 +7,7 @@ import { cn } from "@/components/ui";
 
 const NAV = [
   { href: "/dashboard", label: "Overview" },
-  { href: "/dashboard/reviews", label: "Reviews & Analytics" },
+  { href: "/dashboard/reviews", label: "Run History" },
   { href: "/dashboard/settings", label: "BYOK & Quotas" },
 ];
 

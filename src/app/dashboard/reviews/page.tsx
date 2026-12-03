@@ -1,7 +1,8 @@
 /** Review history: filterable by trigger (PR vs @patchter) and status. */
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { listReviews } from "@/lib/queries";
-import { Badge, Card, CardHeader, EmptyState, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { Badge, Card, CardHeader, EmptyState, RowAction, StatusBadge, Table, Td, Th } from "@/components/ui";
 
 function relativeTime(date: Date | null): string {
   if (!date) return "—";
@@ -37,6 +38,11 @@ export default async function ReviewsPage({
     return acc;
   }, {});
 
+  const totalFindings = reviews.reduce((sum, review) => sum + review.findingsCount, 0);
+  const totalTokens = reviews.reduce((sum, review) => sum + review.tokens, 0);
+  const prRuns = reviews.filter((review) => review.trigger === "pr").length;
+  const commandRuns = reviews.length - prRuns;
+
   const filterLink = (params: Record<string, string | undefined>) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
@@ -49,12 +55,20 @@ export default async function ReviewsPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Reviews & analytics</h1>
+        <h1 className="text-2xl font-bold">Run History</h1>
         <p className="mt-1 text-sm text-muted">
-          {filtered.length} run{filtered.length === 1 ? "" : "s"}
-          {status ? ` · status "${status}"` : ""}
-          {trigger ? ` · trigger "${trigger}"` : ""}
+          Every review, answer, and diagram the agent has produced.
         </p>
+      </div>
+
+      {/* compact stat strip */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Total findings caught" value={totalFindings.toLocaleString()} />
+        <Stat label="Total tokens" value={totalTokens.toLocaleString()} />
+        <Stat
+          label="Command split"
+          value={`${prRuns} PR · ${commandRuns} @patchter`}
+        />
       </div>
 
       <div className="flex flex-wrap gap-2 text-xs">
@@ -108,6 +122,7 @@ export default async function ReviewsPage({
                 <Th>Tokens</Th>
                 <Th>Provider</Th>
                 <Th>Finished</Th>
+                <Th />
               </tr>
             </thead>
             <tbody>
@@ -134,6 +149,13 @@ export default async function ReviewsPage({
                   <Td className="text-muted">{review.tokens.toLocaleString()}</Td>
                   <Td className="font-mono text-xs text-muted">{review.provider ?? "—"}</Td>
                   <Td className="text-muted">{relativeTime(review.finishedAt)}</Td>
+                  <Td>
+                    <div className="flex justify-end">
+                      <RowAction href={`/dashboard/reviews/${review.id}`}>
+                        Inspect <ArrowRight size={11} />
+                      </RowAction>
+                    </div>
+                  </Td>
                 </tr>
               ))}
             </tbody>
@@ -141,5 +163,16 @@ export default async function ReviewsPage({
         )}
       </Card>
     </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <Card>
+      <div className="px-5 py-3.5">
+        <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
+        <p className="mt-1 text-xl font-bold tabular-nums">{value}</p>
+      </div>
+    </Card>
   );
 }
