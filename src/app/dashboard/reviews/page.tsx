@@ -75,7 +75,7 @@ export default async function ReviewsPage({
         <span className="text-muted">trigger:</span>
         {[
           ["", "all"],
-          ["pr", "PR auto-review"],
+          ["pr", "PR review"],
           ["comment", "@patchter commands"],
         ].map(([value, label]) => (
           <Link

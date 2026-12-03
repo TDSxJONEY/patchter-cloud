@@ -9,7 +9,7 @@ import { MermaidBlock } from "@/components/mermaid-block";
 import { cn } from "@/lib/utils";
 
 const TABS = [
-  { id: "review", label: "Sticky review", icon: Sparkles },
+  { id: "review", label: "PR review", icon: Sparkles },
   { id: "diagram", label: "@patchter diagram", icon: MessageSquareCode },
   { id: "qa", label: "@patchter Q&A", icon: MessagesSquare },
 ] as const;

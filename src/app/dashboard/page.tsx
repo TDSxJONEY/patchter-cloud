@@ -58,7 +58,7 @@ export default async function DashboardPage() {
     },
     {
       done: keyVerified,
-      label: "BYOK LLM key verified",
+      label: keyVerified ? "BYOK LLM key verified" : "Add a BYOK LLM key",
       action: { href: "/dashboard/settings", label: "Add a key →" },
     },
     {
@@ -240,7 +240,10 @@ export default async function DashboardPage() {
                           <ExternalLink size={12} />
                         </a>
                       </div>
-                      <div className="mt-1.5 flex gap-1.5">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] uppercase tracking-wide text-muted">
+                          Try on a PR
+                        </span>
                         <CommandChip command="@patchter diagram" />
                         <CommandChip command="@patchter review" />
                       </div>
