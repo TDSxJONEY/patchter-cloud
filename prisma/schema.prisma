@@ -32,6 +32,7 @@ model Installation {
   repos             Repo[]
   usageEvents       UsageEvent[]
   jobs              Job[]
+  llmKeys           LlmKey[]
 }
 
 model Repo {
@@ -124,4 +125,17 @@ model UsageEvent {
   tokens         Int          @default(0)
 
   @@unique([installationId, date]) // one row per install per day: quota = sum/row
+}
+
+// BYOK LLM keys, encrypted at rest (AES-256-GCM, see src/lib/crypto.ts).
+model LlmKey {
+  id             String       @id @default(cuid())
+  installation   Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  installationId String
+  provider       String // "nvidia" | "openrouter"
+  encryptedKey   String // v1.<iv>.<authTag>.<ciphertext>
+  updatedAt      DateTime     @updatedAt
+  createdAt      DateTime     @default(now())
+
+  @@unique([installationId, provider])
 }

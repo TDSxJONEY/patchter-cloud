@@ -63,17 +63,33 @@ export async function getReviewDetail(id: string) {
 }
 
 export async function getDashboardCounts() {
-  const [installations, repos, reviews, findings] = await Promise.all([
+  const today = new Date(new Date().toISOString().slice(0, 10));
+  const [installations, repos, reviews, findings, todayUsage] = await Promise.all([
     prisma.installation.count(),
     prisma.repo.count(),
     prisma.review.count(),
     prisma.usageEvent.aggregate({ _sum: { reviews: true, tokens: true } }),
+    prisma.usageEvent.aggregate({
+      where: { date: today },
+      _sum: { reviews: true },
+    }),
   ]);
   return {
     installations,
     repos,
     reviews,
+    todayReviews: todayUsage._sum.reviews ?? 0,
     totalReviews: findings._sum.reviews ?? 0,
     totalTokens: findings._sum.tokens ?? 0,
   };
+}
+
+/** Blocked/failed jobs with their reasons — the failure-surfacing feed. */
+export async function listRecentFailures(take = 10) {
+  return prisma.job.findMany({
+    where: { status: "failed" },
+    take,
+    orderBy: { updatedAt: "desc" },
+    include: { installation: true },
+  });
 }

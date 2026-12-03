@@ -11,6 +11,8 @@
 
 import { prisma } from "./db";
 import { dispatchEnabled, dispatchReviewJob } from "./jobs";
+import { resolveLlmKeys } from "./byok";
+import { checkDailyQuota } from "./quota";
 
 type Payload = Record<string, unknown>;
 
@@ -94,10 +96,35 @@ async function handlePullRequest(
     create: { repoId: repo.id, number: prNumber, headSha, title: String(pr.title ?? "") },
     update: { headSha, state: "open" },
   });
+
+  // Pre-dispatch guardrails: quota first (money), then keys (feasibility).
+  const quota = await checkDailyQuota(installation.id, repo.dailyCap);
+  const keys = repo.enabled ? await resolveLlmKeys(installation.id) : { source: "none" as const };
+  const blockReason = !repo.enabled
+    ? "repository is paused"
+    : !quota.allowed
+      ? `daily quota exceeded (${quota.used}/${quota.cap})`
+      : keys.source === "none"
+        ? "no LLM key configured for this installation"
+        : null;
+
   const review = await prisma.review.create({
-    data: { prId: pullRequest.id, status: "queued" },
+    data: {
+      prId: pullRequest.id,
+      status: blockReason ? "failed" : "queued",
+      summary: blockReason ? `Review blocked: ${blockReason}` : undefined,
+      error: blockReason ?? undefined,
+    },
   });
   await prisma.review.update({ where: { id: review.id }, data: { jobId } });
+
+  if (blockReason) {
+    await prisma.job.update({
+      where: { id: jobId },
+      data: { status: "failed", error: blockReason },
+    });
+    return { handled: true, detail: `job ${jobId} blocked: ${blockReason}` };
+  }
 
   // Dispatch is best-effort: a failure leaves the job queued for the sweeper.
   if (dispatchEnabled()) {

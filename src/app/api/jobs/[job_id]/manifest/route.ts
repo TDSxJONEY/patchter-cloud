@@ -10,9 +10,21 @@
  */
 
 import { mintInstallationToken } from "@/lib/github/app";
-import { optionalEnv } from "@/lib/env";
+import { resolveLlmKeys } from "@/lib/byok";
 import { MANIFEST_TTL_SECONDS, parseBearer, verifyJobToken } from "@/lib/jobs";
 import { prisma } from "@/lib/db";
+
+/** Keys the runner should use: stored (decrypted) first, beta env as fallback. */
+async function resolveManifestKeys(installationId: string): Promise<{
+  nvidia: string;
+  openrouter: string;
+}> {
+  const { keys } = await resolveLlmKeys(installationId);
+  return {
+    nvidia: keys.nvidia ?? "",
+    openrouter: keys.openrouter ?? "",
+  };
+}
 
 export async function GET(
   request: Request,
@@ -59,10 +71,7 @@ export async function GET(
     installation_id: job.installation.appInstallationId,
     installation_token: installationToken,
     installation_token_expires_at: expiresAt.toISOString(),
-    llm_keys: {
-      nvidia: optionalEnv("PATCHER_BETA_NVIDIA_API_KEY", ""),
-      openrouter: optionalEnv("PATCHER_BETA_OPENROUTER_API_KEY", ""),
-    },
+    llm_keys: await resolveManifestKeys(job.installation.id),
     config: {
       focus: repo?.focus ?? "correctness, security, maintainability",
       deny_extra: repo?.denyExtra ?? [],

@@ -1,6 +1,11 @@
 /** Dashboard overview: installations, repos (with enable toggle), recent reviews. */
 import Link from "next/link";
-import { getDashboardCounts, listInstallationsWithRepos, listReviews } from "@/lib/queries";
+import {
+  getDashboardCounts,
+  listInstallationsWithRepos,
+  listRecentFailures,
+  listReviews,
+} from "@/lib/queries";
 import {
   Badge,
   Card,
@@ -23,10 +28,11 @@ function relativeTime(date: Date | null): string {
 }
 
 export default async function DashboardPage() {
-  const [counts, installations, recentReviews] = await Promise.all([
+  const [counts, installations, recentReviews, failures] = await Promise.all([
     getDashboardCounts(),
     listInstallationsWithRepos(),
     listReviews(8),
+    listRecentFailures(6),
   ]);
 
   return (
@@ -35,10 +41,34 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-bold text-slate-900">Overview</h1>
         <p className="mt-1 text-sm text-slate-500">
           {counts.installations} installation{counts.installations === 1 ? "" : "s"} ·{" "}
-          {counts.repos} repos · {counts.reviews} reviews ·{" "}
+          {counts.repos} repos · {counts.reviews} reviews · {counts.todayReviews} today ·{" "}
           {counts.totalTokens.toLocaleString()} tokens used
         </p>
       </div>
+
+      {failures.length > 0 ? (
+        <Card>
+          <CardHeader
+            title="Blocked & failed runs"
+            subtitle="Quota, missing keys, paused repos, and dispatch failures — never silent"
+          />
+          <ul className="divide-y divide-slate-50">
+            {failures.map((job) => (
+              <li key={job.id} className="flex items-start justify-between px-5 py-3 text-sm">
+                <div>
+                  <span className="font-medium text-slate-800">
+                    {job.repoFullName}#{job.prNumber}
+                  </span>
+                  <span className="ml-2 text-rose-600">{job.error ?? "failed"}</span>
+                </div>
+                <span className="shrink-0 text-xs text-slate-400">
+                  {job.updatedAt.toISOString().slice(0, 16).replace("T", " ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
 
       {/* Installations + repos */}
       {installations.length === 0 ? (
