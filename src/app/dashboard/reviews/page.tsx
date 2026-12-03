@@ -1,8 +1,13 @@
-/** Review history: filterable by trigger (PR vs @patchter) and status. */
+/** Run History: filterable by trigger (PR vs @patchter) and status. */
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { listReviews } from "@/lib/queries";
-import { Badge, Card, CardHeader, EmptyState, RowAction, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { providerLabel, runTypeLabel } from "@/lib/trigger-label";
+import { cn } from "@/lib/utils";
 
 function relativeTime(date: Date | null): string {
   if (!date) return "—";
@@ -13,11 +18,8 @@ function relativeTime(date: Date | null): string {
   return `${Math.round(hours / 24)}d ago`;
 }
 
-const TRIGGER_LABEL: Record<string, string> = {
-  review: "review",
-  ask: "@patchter Q&A",
-  diagram: "@patchter diagram",
-};
+const rowLabel = (review: { trigger: string; mode: string }) =>
+  runTypeLabel(review.trigger, review.mode);
 
 export default async function ReviewsPage({
   searchParams,
@@ -65,14 +67,12 @@ export default async function ReviewsPage({
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Total findings caught" value={totalFindings.toLocaleString()} />
         <Stat label="Total tokens" value={totalTokens.toLocaleString()} />
-        <Stat
-          label="Command split"
-          value={`${prRuns} PR · ${commandRuns} @patchter`}
-        />
+        <Stat label="Command split" value={`${prRuns} PR · ${commandRuns} @patchter`} />
       </div>
 
-      <div className="flex flex-wrap gap-2 text-xs">
-        <span className="self-center text-muted">trigger:</span>
+      {/* filters */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted">trigger:</span>
         {[
           ["", "all"],
           ["pr", "PR auto-review"],
@@ -81,25 +81,27 @@ export default async function ReviewsPage({
           <Link
             key={value || "all"}
             href={filterLink({ status, trigger: value || undefined })}
-            className={`rounded-full px-2.5 py-1 ring-1 ring-inset ${
+            className={cn(
+              "rounded-full px-2.5 py-1 ring-1 ring-inset transition-colors",
               (trigger ?? "") === value
                 ? "bg-foreground text-background ring-foreground"
-                : "text-muted ring-border hover:bg-surface-raised"
-            }`}
+                : "text-muted ring-border hover:bg-surface-raised",
+            )}
           >
             {label}
           </Link>
         ))}
-        <span className="ml-3 self-center text-muted">status:</span>
+        <span className="ml-2 text-muted">status:</span>
         {["success", "partial", "failed", "queued", "running"].map((value) => (
           <Link
             key={value}
             href={filterLink({ trigger, status: value })}
-            className={`rounded-full px-2.5 py-1 ring-1 ring-inset ${
+            className={cn(
+              "rounded-full px-2.5 py-1 ring-1 ring-inset transition-colors",
               status === value
                 ? "bg-foreground text-background ring-foreground"
-                : "text-muted ring-border hover:bg-surface-raised"
-            }`}
+                : "text-muted ring-border hover:bg-surface-raised",
+            )}
           >
             {value} {counts[value] ?? 0}
           </Link>
@@ -107,58 +109,67 @@ export default async function ReviewsPage({
       </div>
 
       <Card>
-        <CardHeader title="Every run" subtitle="reviews, answers, and diagrams" />
+        <CardHeader>
+          <CardTitle className="text-sm">Every run</CardTitle>
+        </CardHeader>
         {filtered.length === 0 ? (
-          <EmptyState>No runs match this filter.</EmptyState>
+          <CardContent>
+            <p className="py-8 text-center text-sm text-muted">
+              No runs match this filter.{" "}
+              <Link href="/dashboard/reviews" className="text-accent hover:underline">
+                Clear filters
+              </Link>
+            </p>
+          </CardContent>
         ) : (
           <Table>
-            <thead>
-              <tr>
-                <Th>Repository</Th>
-                <Th>PR</Th>
-                <Th>Trigger</Th>
-                <Th>Status</Th>
-                <Th>Findings</Th>
-                <Th>Tokens</Th>
-                <Th>Provider</Th>
-                <Th>Finished</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Repository</TableHead>
+                <TableHead>PR</TableHead>
+                <TableHead>Trigger</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Findings</TableHead>
+                <TableHead>Tokens</TableHead>
+                <TableHead>Provider</TableHead>
+                <TableHead>Finished</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {filtered.map((review) => (
-                <tr key={review.id}>
-                  <Td>{review.repoFullName}</Td>
-                  <Td>
+                <TableRow key={review.id}>
+                  <TableCell>{review.repoFullName}</TableCell>
+                  <TableCell>
                     <Link
                       href={`/dashboard/reviews/${review.id}`}
                       className="text-accent hover:underline"
                     >
                       #{review.prNumber}
                     </Link>
-                  </Td>
-                  <Td>
-                    <Badge tone={review.trigger === "comment" ? "blue" : "slate"}>
-                      {review.trigger === "comment" ? TRIGGER_LABEL[review.mode] ?? review.mode : "PR"}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={review.trigger === "comment" ? "default" : "outline"}>{rowLabel(review)}
                     </Badge>
-                  </Td>
-                  <Td>
+                  </TableCell>
+                  <TableCell>
                     <StatusBadge status={review.status} />
-                  </Td>
-                  <Td className="text-muted">{review.findingsCount}</Td>
-                  <Td className="text-muted">{review.tokens.toLocaleString()}</Td>
-                  <Td className="font-mono text-xs text-muted">{review.provider ?? "—"}</Td>
-                  <Td className="text-muted">{relativeTime(review.finishedAt)}</Td>
-                  <Td>
-                    <div className="flex justify-end">
-                      <RowAction href={`/dashboard/reviews/${review.id}`}>
-                        Inspect <ArrowRight size={11} />
-                      </RowAction>
-                    </div>
-                  </Td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="text-muted">{review.findingsCount}</TableCell>
+                  <TableCell className="text-muted">{review.tokens.toLocaleString()}</TableCell>
+                  <TableCell className="text-muted">{providerLabel(review.provider)}</TableCell>
+                  <TableCell className="text-muted">{relativeTime(review.finishedAt)}</TableCell>
+                  <TableCell>
+                    <Link
+                      href={`/dashboard/reviews/${review.id}`}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                    >
+                      Inspect <ArrowRight size={11} />
+                    </Link>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
+            </TableBody>
           </Table>
         )}
       </Card>
@@ -169,10 +180,10 @@ export default async function ReviewsPage({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <Card>
-      <div className="px-5 py-3.5">
+      <CardContent className="px-5 py-3.5">
         <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
         <p className="mt-1 text-xl font-bold tabular-nums">{value}</p>
-      </div>
+      </CardContent>
     </Card>
   );
 }

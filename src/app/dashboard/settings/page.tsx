@@ -1,7 +1,7 @@
 /** BYOK & Quotas: provider cards with Save & Verify, roadmap honesty, caps. */
 import { installationKeyStatus } from "@/lib/byok";
 import { listInstallationsWithRepos } from "@/lib/queries";
-import { Card, CardHeader } from "@/components/ui";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { KeyCard } from "./key-card";
 
 /** Live = the engine's PROVIDER_TABLE actually routes it today. */
@@ -43,10 +43,12 @@ export default async function SettingsPage() {
 
       {installations.map((installation, index) => (
         <Card key={installation.id}>
-          <CardHeader
-            title={installation.accountLogin}
-            subtitle={`Installation ${installation.appInstallationId}`}
-          />
+          <CardHeader>
+            <CardTitle className="text-sm">{installation.accountLogin}</CardTitle>
+            <p className="mt-0.5 text-xs text-muted">
+              Installation {installation.appInstallationId}
+            </p>
+          </CardHeader>
 
           <div className="grid gap-4 p-5 sm:grid-cols-2">
             {PROVIDERS.map((provider) => {
@@ -81,15 +83,18 @@ export default async function SettingsPage() {
               ))}
             </div>
             <p className="mt-3 text-xs text-muted">
-              The engine provider table routes NVIDIA and OpenRouter today; adding a
-              provider is one entry in <code className="font-mono">PROVIDER_TABLE</code>.
+              NVIDIA and OpenRouter are wired today; OpenAI, Anthropic, and Gemini arrive
+              with the next provider adapters.
             </p>
           </div>
         </Card>
       ))}
 
       <Card>
-        <CardHeader title="Daily caps" subtitle="per-repo attempt caps (edit in Overview rules)" />
+        <CardHeader>
+          <CardTitle className="text-sm">Daily caps</CardTitle>
+          <p className="mt-0.5 text-xs text-muted">Per-repo attempt caps (edit in Overview rules)</p>
+        </CardHeader>
         <div className="divide-y divide-border">
           {installations.flatMap((installation) =>
             installation.repos.map((repo) => (

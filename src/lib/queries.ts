@@ -58,12 +58,17 @@ export async function listReviews(take = 50): Promise<DashboardReview[]> {
 }
 
 export async function getReviewDetail(id: string) {
-  return prisma.review.findUnique({
+  const review = await prisma.review.findUnique({
     where: { id },
     include: {
       pr: { include: { repo: { include: { installation: true } } } },
     },
   });
+  if (!review) return null;
+  const job = review.jobId
+    ? await prisma.job.findUnique({ where: { id: review.jobId } })
+    : null;
+  return { ...review, job };
 }
 
 export async function getDashboardCounts() {

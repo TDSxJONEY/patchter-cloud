@@ -3,9 +3,14 @@
 /** Review Inspector: Rendered Output / Findings / Execution Trace / Download. */
 
 import { useState } from "react";
-import { Download } from "lucide-react";
+import { Download, MessageSquareText, Workflow } from "lucide-react";
+import { Markdown } from "@/components/markdown";
 import { MermaidBlock } from "@/components/mermaid-block";
-import { Badge, SeverityBadge, StatusBadge, cn } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { runTypeLabel } from "@/lib/trigger-label";
+import { SeverityBadge } from "@/components/ui/severity-badge";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Finding = {
   file: string;
@@ -37,6 +42,7 @@ export type InspectorReview = {
   trigger: string;
   mode: string;
   summary: string | null;
+  question: string | null;
   error: string | null;
   provider: string | null;
   llmCalls: number;
@@ -51,7 +57,7 @@ export type InspectorReview = {
   trace: TraceReport | null;
 };
 
-const TABS = ["Rendered Output", "Findings", "Execution Trace", "Download"] as const;
+const TABS = ["The comment", "Findings", "Execution Trace", "Metadata"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Extract the first ```mermaid fence from any text field (answers, summaries). */
@@ -60,8 +66,13 @@ function extractMermaid(text: string): string | null {
   return match ? match[1].trim() : null;
 }
 
+const INTERACTIVE_EXPLANATION: Record<string, string> = {
+  ask: "**Interactive Q&A runs don't produce findings.** This run answered a reviewer's question in the PR thread, grounded in the PR diff and the latest stored review. Open a PR auto-review to see severity-ranked findings.",
+  diagram: "**Diagram runs don't produce findings.** This run drew a Mermaid diagram on request and posted it to the PR thread. Open a PR auto-review to see severity-ranked findings.",
+};
+
 export function ReviewInspector({ review }: { review: InspectorReview }) {
-  const [tab, setTab] = useState<Tab>("Rendered Output");
+  const [tab, setTab] = useState<Tab>("The comment");
   const mermaid = extractMermaid(JSON.stringify(review.trace ?? "") + (review.summary ?? ""));
 
   return (
@@ -77,7 +88,7 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
         </div>
         <div className="flex items-center gap-3">
           <StatusBadge status={review.status} />
-          <Badge tone={review.trigger === "comment" ? "blue" : "slate"}>{review.mode}</Badge>
+          <Badge variant={review.trigger === "comment" ? "default" : "outline"}>{runTypeLabel(review.trigger, review.mode)}</Badge>
           <a
             href={`/dashboard/reviews/${review.id}/trace`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-raised"
@@ -87,33 +98,55 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
         </div>
       </div>
 
-      <div className="flex gap-1 border-b border-border">
-        {TABS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setTab(item)}
-            className={cn(
-              "-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors",
-              tab === item
-                ? "border-accent text-foreground"
-                : "border-transparent text-muted hover:text-foreground",
-            )}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
+        <TabsList className="h-auto gap-1 border-b border-border bg-transparent p-0">
+          {TABS.map((item) => (
+            <TabsTrigger
+              key={item}
+              value={item}
+              className="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+            >
+              {item}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      {tab === "Rendered Output" && (
+      <TabsContent value="The comment">
         <div className="space-y-5">
+          {/* interactive runs: show the question, then the rendered answer */}
+          {review.trigger === "comment" && review.question ? (
+            <div className="rounded-lg border border-border bg-surface-raised px-4 py-3">
+              <p className="flex items-center gap-2 text-xs text-muted">
+                <MessageSquareText size={13} className="text-accent" />
+                {review.mode === "ask" ? "Reviewer asked" : "Requested"}
+              </p>
+              <p className="mt-1.5 text-sm text-zinc-200">{review.question}</p>
+            </div>
+          ) : null}
+
           {review.summary ? (
             <section>
               <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Walkthrough
+                {review.trigger === "comment" ? "Patchter's reply" : "Walkthrough"}
               </h2>
-              <p className="mt-2 text-sm leading-7">{review.summary}</p>
+              <Markdown content={review.summary} className="mt-2" />
             </section>
+          ) : review.trigger === "comment" ? (
+            <div className="rounded-xl border border-border bg-surface p-5 text-sm">
+              <p className="text-muted">
+                No reply text persisted for this run. The answer was posted to the PR
+                thread — open it there, or download `trace.json` from the Metadata tab for
+                the run record.
+              </p>
+              <a
+                href={`https://github.com/${review.repoFullName}/pull/${review.prNumber}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-block text-accent hover:underline"
+              >
+                Open {review.repoFullName}#{review.prNumber} on GitHub ↗
+              </a>
+            </div>
           ) : null}
 
           {review.trace?.changes?.length ? (
@@ -152,10 +185,25 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
             </section>
           ) : null}
         </div>
-      )}
+      </TabsContent>
 
-      {tab === "Findings" && (
-        <div className="overflow-x-auto rounded-lg border border-border">
+      <TabsContent value="Findings">
+        {review.trigger === "comment" ? (
+          <div className="rounded-xl border border-border bg-surface p-6">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+              <MessageSquareText size={13} className="text-accent" />
+              {runTypeLabel(review.trigger, review.mode)}
+            </p>
+            <Markdown
+              content={
+                INTERACTIVE_EXPLANATION[review.mode] ??
+                "**This interactive run doesn't produce findings.**"
+              }
+              className="mt-2"
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted">
@@ -192,21 +240,22 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
                       <td className="max-w-md px-4 py-2">
                         {finding.message}
                         {finding.evidence ? (
-                          <div className="mt-1 truncate font-mono text-xs text-muted">
+                          <div className="mt-1 font-mono text-xs text-muted">
                             {finding.evidence}
                           </div>
                         ) : null}
                       </td>
-                      <td className="max-w-xs px-4 py-2 text-muted">{finding.suggested_fix}</td>
+                      <td className="px-4 py-2 text-muted">{finding.suggested_fix}</td>
                     </tr>
                   ))
               )}
             </tbody>
           </table>
-        </div>
-      )}
+          </div>
+        )}
+      </TabsContent>
 
-      {tab === "Execution Trace" && (
+      <TabsContent value="Execution Trace">
         <div className="space-y-4">
           {review.error ? (
             <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
@@ -218,41 +267,75 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
               <span className="font-medium text-foreground">Plan —</span> {review.trace.plan.rationale}
             </p>
           ) : null}
-          <div className="divide-y divide-border rounded-lg border border-border">
-            {(review.trace?.plan?.steps ?? review.trace?.steps ?? []).map((step, index) => {
-              const outcome = review.trace?.steps?.[index];
-              return (
-                <div key={`${step.description}-${index}`} className="px-4 py-3 text-sm">
-                  <span className="mr-2">
-                    {outcome?.status === "completed"
-                      ? "✅"
-                      : outcome?.status === "failed"
-                        ? "❌"
-                        : outcome
-                          ? "⏭️"
-                          : "•"}
-                  </span>
-                  <code className="mr-2 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-muted">
-                    {step.tool}
-                  </code>
-                  {step.description}
-                  {outcome && outcome.attempts > 1 ? (
-                    <span className="ml-2 text-xs text-amber-400">
-                      recovered after {outcome.attempts} attempts
-                    </span>
-                  ) : null}
-                  {outcome?.error ? (
-                    <div className="ml-7 mt-1 text-xs text-rose-400">{outcome.error}</div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-          {!review.trace ? <p className="text-sm text-muted">No trace recorded.</p> : null}
-        </div>
-      )}
 
-      {tab === "Download" && (
+          {/* interactive runs: show the request itself, then the model call */}
+          {review.trigger === "comment" ? (
+            <div className="divide-y divide-border rounded-lg border border-border">
+              <div className="px-4 py-3 text-sm">
+                <Workflow size={13} className="mr-2 inline text-accent" />
+                <code className="mr-2 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-muted">
+                  {review.mode}
+                </code>
+                {review.mode === "ask"
+                  ? `Answer: "${review.question ?? "question not recorded"}"`
+                  : "Draw a Mermaid diagram of this PR"}
+              </div>
+              <div className="px-4 py-3 text-sm">
+                <span className="mr-2">✅</span>
+                <code className="mr-2 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-muted">
+                  llm
+                </code>
+                {review.mode === "ask" ? "Grounded answer generated" : "Diagram generated"} via{" "}
+                {review.provider ?? "the configured provider"}
+                {review.llmCalls > 0 ? ` · ${review.llmCalls} call${review.llmCalls === 1 ? "" : "s"}` : ""}
+              </div>
+              <div className="px-4 py-3 text-sm">
+                <span className="mr-2">✅</span>
+                <code className="mr-2 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-muted">
+                  github
+                </code>
+                Reply posted to the PR thread
+              </div>
+            </div>
+          ) : (
+            <div className="divide-y divide-border rounded-lg border border-border">
+              {(review.trace?.plan?.steps ?? review.trace?.steps ?? []).map((step, index) => {
+                const outcome = review.trace?.steps?.[index];
+                return (
+                  <div key={`${step.description}-${index}`} className="px-4 py-3 text-sm">
+                    <span className="mr-2">
+                      {outcome?.status === "completed"
+                        ? "✅"
+                        : outcome?.status === "failed"
+                          ? "❌"
+                          : outcome
+                            ? "⏭️"
+                            : "•"}
+                    </span>
+                    <code className="mr-2 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-muted">
+                      {step.tool}
+                    </code>
+                    {step.description}
+                    {outcome && outcome.attempts > 1 ? (
+                      <span className="ml-2 text-xs text-amber-400">
+                        recovered after {outcome.attempts} attempts
+                      </span>
+                    ) : null}
+                    {outcome?.error ? (
+                      <div className="ml-7 mt-1 text-xs text-rose-400">{outcome.error}</div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {review.trigger !== "comment" && !review.trace ? (
+            <p className="text-sm text-muted">No trace recorded.</p>
+          ) : null}
+        </div>
+      </TabsContent>
+
+      <TabsContent value="Metadata">
         <div className="space-y-4">
           <p className="text-sm text-muted">
             The full structured run — plan, every step outcome, findings, usage, and the
@@ -273,7 +356,9 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
             </dl>
           </div>
         </div>
-      )}
+      </TabsContent>
+      </Tabs>
+    
     </div>
   );
 }

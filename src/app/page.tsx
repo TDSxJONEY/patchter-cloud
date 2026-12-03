@@ -1,6 +1,7 @@
 /** Landing: top nav, dark hero, interactive PR simulator, bento, quickstart. */
 import Link from "next/link";
 import { GitPullRequest, KeyRound, MessagesSquare, ShieldCheck } from "lucide-react";
+import { PatchMark } from "@/components/patch-mark";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/lib/auth";
@@ -20,10 +21,11 @@ export default async function LandingPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       {/* top navbar */}
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
           <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span>🩹</span> Patchter Cloud
+            <PatchMark size={17} />
+            Patchter Cloud
           </Link>
           <nav className="flex items-center gap-6 text-sm">
             {NAV_LINKS.map((link) => (
@@ -41,7 +43,7 @@ export default async function LandingPage() {
                 type="submit"
                 className="inline-flex h-8 items-center rounded-lg bg-accent px-3.5 text-xs font-semibold text-background hover:bg-accent-strong"
               >
-                Sign in with GitHub
+                Get Started with GitHub
               </button>
             </form>
           </nav>
@@ -51,7 +53,7 @@ export default async function LandingPage() {
       {/* hero = Preview anchor */}
       <section id="preview" className="mx-auto grid max-w-6xl gap-12 px-6 pb-16 pt-16 lg:grid-cols-2 lg:items-center scroll-mt-16">
         <div>
-          <p className="text-sm font-medium text-accent">Patchter Cloud 🩹</p>
+          <p className="text-sm font-medium text-accent">Patchter Cloud</p>
           <h1 className="mt-4 text-5xl font-bold leading-[1.05] tracking-tight">
             Autonomous PR reviews
             <br />
@@ -63,6 +65,12 @@ export default async function LandingPage() {
             and answers questions in the thread.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
+            <a
+              href="https://github.com/apps/patchter-review/installations/new"
+              className="inline-flex h-11 items-center rounded-lg bg-accent px-6 text-sm font-semibold text-background transition-colors hover:bg-accent-strong"
+            >
+              Install GitHub App
+            </a>
             <form
               action={async () => {
                 "use server";
@@ -71,25 +79,21 @@ export default async function LandingPage() {
             >
               <button
                 type="submit"
-                className="inline-flex h-11 items-center rounded-lg bg-accent px-6 text-sm font-semibold text-background transition-colors hover:bg-accent-strong"
+                className="inline-flex h-11 items-center rounded-lg px-4 text-sm font-medium text-muted ring-1 ring-inset ring-border hover:bg-surface-raised hover:text-foreground"
               >
-                Install on GitHub
+                Sign in to the dashboard
               </button>
             </form>
-            <a
-              href="#preview"
-              className="inline-flex h-11 items-center rounded-lg px-4 text-sm font-medium text-muted ring-1 ring-inset ring-border hover:bg-surface-raised hover:text-foreground"
-            >
-              See a live review ↓
-            </a>
           </div>
           <p className="mt-4 text-xs text-muted">
             Free for public repositories · BYOK keys ·{" "}
             <a
               className="underline"
               href="https://github.com/TDSxJONEY/pr-playground/pull/1"
+              target="_blank"
+              rel="noreferrer"
             >
-              see a live review
+              see a live review ↗
             </a>
           </p>
         </div>
@@ -160,7 +164,7 @@ export default async function LandingPage() {
       {/* footer */}
       <footer className="border-t border-border px-6 py-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 text-xs text-muted">
-          <span>🩹 Patchter Cloud — autonomous PR reviews</span>
+          <span>Patchter Cloud autonomous PR reviews</span>
           <div className="flex gap-5">
             <a href="#preview" className="hover:text-foreground">Preview</a>
             <a href="#security" className="hover:text-foreground">Security</a>

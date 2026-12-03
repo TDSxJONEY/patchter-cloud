@@ -4,8 +4,9 @@
 
 import { useState } from "react";
 import { MessageSquareCode, MessagesSquare, Sparkles } from "lucide-react";
+import { Markdown } from "@/components/markdown";
 import { MermaidBlock } from "@/components/mermaid-block";
-import { cn } from "@/components/ui";
+import { cn } from "@/lib/utils";
 
 const TABS = [
   { id: "review", label: "Sticky review", icon: Sparkles },
@@ -15,34 +16,34 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]["id"];
 
-const STICKY_REVIEW = `## ✅ Patchter review — success
+const STICKY_REVIEW = `## Patchter review — success
 
 ## Walkthrough
 
-This PR introduces intentionally flawed demo code to exercise Patchter's detection paths: eval on dynamic input, a bare except, a mutable default argument, and swallowed exceptions. The changes are self-contained to two small modules, with no migrations or interface changes. The README documents the seeded issues, so a reviewer's expectations are set correctly.
+This PR introduces intentionally flawed demo code to exercise Patchter's detection paths: eval on dynamic input, a bare except, a mutable default argument, and swallowed exceptions. The changes are self-contained to two small modules, with no migrations or interface changes.
 
 ## Changes
 
 | File | Summary |
 |---|---|
 | \`app/calc.py\` | Adds compute/divide/average helpers with the seeded eval, bare except, and mutable-default issues |
-| \`app/report.py\` | Adds formatting helpers with a TODO marker and inconsistent dict schema |
+| \`app/report.py\` | Adds formatting helpers with a TODO marker and an inconsistent dict schema |
 | \`README.md\` | Documents the demo repo's purpose and the intended review flow |
 
 ## Findings
 
 | Severity | File | Line | Category | Issue | Suggested fix |
 |---|---|---|---|---|---|
-| 🔴 high | \`app/calc.py\` | 15 | security | use of eval() on dynamically built strings | Avoid eval/exec; use ast.literal_eval |
-| 🟠 medium | \`app/calc.py\` | 18 | maintainability | bare 'except:' catches everything incl. KeyboardInterrupt | Catch a specific exception |
-| 🟡 low | \`app/report.py\` | 5 | correctness | summarize() returns inconsistent dict schemas | Return a consistent schema |
+| high | \`app/calc.py\` | 15 | security | use of eval() on dynamically built strings | Avoid eval/exec; use ast.literal_eval |
+| medium | \`app/calc.py\` | 18 | maintainability | bare except catches everything incl. KeyboardInterrupt | Catch a specific exception |
+| low | \`app/report.py\` | 5 | correctness | summarize() returns inconsistent dict schemas | Return a consistent schema |
 
 _Tip: Comment \`@patchter <question>\` to ask about any finding, \`@patchter diagram\` for a Mermaid flow diagram, or \`@patchter review\` to re-run._`;
 
 const SAMPLE_DIAGRAM = `sequenceDiagram
     participant U as Reviewer
     participant G as GitHub App
-    participant W as Web App (Vercel)
+    participant W as Web App
     participant A as Actions Runner
     participant E as Patchter Engine
     U->>G: opens pull request
@@ -54,11 +55,13 @@ const SAMPLE_DIAGRAM = `sequenceDiagram
     E->>G: sticky PATCH comment + artifacts
     E->>W: POST /callback (status, findings, usage)`;
 
-const SAMPLE_QA = `**@alice:** @patchter why is eval used in app.py?
+const SAMPLE_QA_QUESTION = "@patchter why is eval used in app.py?";
 
-### 🩹 Patchter answer
+const SAMPLE_QA_REPLY = `**Patchter's answer**
 
-The \`eval\` call is in \`app/calc.py:15\`. It's **intentional** — the PR description states this branch contains deliberately flawed sample code to exercise Patchter's detection paths, and the README lists "\`eval()\` on dynamic input (security)" as one of the seeded issues. In production code this would be a \`high\` severity finding; here it is the point of the demo.`;
+The \`eval\` call is in \`app/calc.py:15\`, not \`app.py\` (which doesn't exist in this PR). It's **intentional** — the PR description states this branch contains deliberately flawed sample code to exercise Patchter's detection paths.
+
+In production code this would be a \`high\` severity finding; here it is the point of the demo.`;
 
 export function PrSimulator() {
   const [tab, setTab] = useState<TabId>("review");
@@ -95,25 +98,28 @@ export function PrSimulator() {
         ))}
       </div>
 
-      {/* body */}
-      <div className="min-h-96 bg-background p-5">
+      {/* body — fixed height with internal scroll so all 3 tab states fit the viewport */}
+      <div className="max-h-[560px] min-h-96 overflow-y-auto bg-background p-5">
         {tab === "review" && (
-          <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-6 text-slate-200">
-            {STICKY_REVIEW}
-          </pre>
+          <div className="rounded-lg border border-border bg-surface p-4">
+            <Markdown content={STICKY_REVIEW} className="text-xs" />
+          </div>
         )}
         {tab === "diagram" && (
           <MermaidBlock key={SAMPLE_DIAGRAM.length} code={SAMPLE_DIAGRAM} className="border-0 bg-transparent p-0" />
         )}
         {tab === "qa" && (
-          <div className="space-y-3 text-sm leading-6 text-slate-200">
-            <p className="rounded-lg rounded-tl-none bg-surface-raised px-3.5 py-2.5">
-              <span className="font-medium text-accent">@alice</span> why is eval used in
-              app.py?
-            </p>
-            <div className="whitespace-pre-wrap rounded-lg rounded-tr-none bg-surface-raised px-3.5 py-2.5">
-              {SAMPLE_QA.split("\n").slice(2).join("\n")}
+          <div className="space-y-3">
+            <div className="flex justify-start">
+              <p className="max-w-[85%] rounded-lg rounded-tl-none bg-surface-raised px-3.5 py-2.5 text-sm text-zinc-200">
+                <span className="font-medium text-accent">@alice</span>{" "}
+                {SAMPLE_QA_QUESTION.replace("@patchter", "")}
+              </p>
             </div>
+            <Markdown
+              content={SAMPLE_QA_REPLY}
+              className="rounded-lg rounded-tr-none border border-border bg-surface px-3.5 py-2.5"
+            />
           </div>
         )}
       </div>

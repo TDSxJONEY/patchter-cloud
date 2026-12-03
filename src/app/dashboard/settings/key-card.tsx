@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { ArrowUpRight, Check, KeyRound, RotateCw, Trash2 } from "lucide-react";
 import { saveAndVerifyLlmKeyForm, removeLlmKeyForm } from "@/lib/actions";
-import { Badge, Button } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 /** Pure constants inlined: importing byok here would drag Prisma + the Neon
  *  adapter into the CLIENT bundle. */
@@ -42,12 +43,12 @@ export function KeyCard({
           <h3 className="font-semibold">{label}</h3>
         </div>
         {stored ? (
-          <Badge tone="green">
+          <Badge variant="default">
             <Check size={11} className="mr-1" />
             configured
           </Badge>
         ) : (
-          <Badge>not set</Badge>
+          <Badge variant="outline">not set</Badge>
         )}
       </div>
       <p className="mt-1 text-xs text-muted">{models}</p>

@@ -20,6 +20,7 @@ export default async function ReviewDetailPage({
     trigger: review.trigger,
     mode: review.mode,
     summary: review.summary,
+    question: review.job?.question ?? null,
     error: review.error,
     provider: review.provider,
     llmCalls: review.llmCalls,

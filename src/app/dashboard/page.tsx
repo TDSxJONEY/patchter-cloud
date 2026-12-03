@@ -1,16 +1,22 @@
 /** Overview: setup banner, KPI cards, quota gauge, repos with rules drawer, failure feed. */
 import Link from "next/link";
-import { ArrowUpRight, CircleCheck, RefreshCw } from "lucide-react";
+import { ArrowUpRight, CircleCheck, ExternalLink } from "lucide-react";
 import {
   getDashboardCounts,
   listInstallationsWithRepos,
   listRecentFailures,
   listReviews,
 } from "@/lib/queries";
-import { syncReposAction, toggleRepoEnabled } from "@/lib/actions";
+import { toggleRepoEnabled } from "@/lib/actions";
 import { installationKeyStatus } from "@/lib/byok";
-import { Badge, Card, CardHeader, StatusBadge, Table, Td, Th } from "@/components/ui";
-import { RepoRulesDrawer, type RepoRuleValues } from "./repo-rules-drawer";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CommandChip, RepoRulesSheet, type RepoRuleValues } from "./repo-rules-sheet";
+import { SyncReposButton } from "./sync-repos-button";
+import { runTypeLabel } from "@/lib/trigger-label";
 
 function relativeTime(date: Date | null): string {
   if (!date) return "—";
@@ -33,12 +39,11 @@ export default async function DashboardPage() {
     installations.map((installation) => installationKeyStatus(installation.id)),
   );
 
-  const quotaUsed = counts.todayReviews;
   const quotaCap = installations.reduce((max, i) => {
     const caps = i.repos.map((r) => r.dailyCap);
     return caps.length ? Math.max(max, ...caps) : max;
   }, 50);
-  const quotaPct = Math.min(100, Math.round((quotaUsed / quotaCap) * 100));
+  const quotaPct = Math.min(100, Math.round((counts.todayReviews / quotaCap) * 100));
 
   const appInstalled = installations.length > 0;
   const keyVerified = keyStatuses.some(
@@ -68,14 +73,12 @@ export default async function DashboardPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-bold">Overview</h1>
-        <p className="mt-1 text-sm text-muted">
-          Agent activity across your installations.
-        </p>
+        <p className="mt-1 text-sm text-muted">Agent activity across your installations.</p>
       </div>
 
       {/* setup readiness */}
       <Card>
-        <div className="px-5 py-4">
+        <CardContent className="px-5 py-4">
           <details open={!setupComplete}>
             <summary className="cursor-pointer text-sm font-semibold">
               {setupComplete ? (
@@ -93,19 +96,17 @@ export default async function DashboardPage() {
             </summary>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               {setupSteps.map((step) => (
-                <div
-                  key={step.label}
-                  className="rounded-lg border border-border bg-background p-3"
-                >
+                <div key={step.label} className="rounded-lg border border-border bg-background p-3">
                   <div className="flex items-center gap-2 text-sm">
                     {step.done ? (
                       <CircleCheck size={14} className="text-emerald-400" />
                     ) : (
-                      <span className="h-3.5 w-3.5 rounded-full border border-zinc-600" />
+                      <span
+                        className="h-3.5 w-3.5 rounded-full border border-dashed border-amber-400/70 bg-amber-400/10"
+                        aria-hidden
+                      />
                     )}
-                    <span className={step.done ? "text-muted line-through" : ""}>
-                      {step.label}
-                    </span>
+                    <span className={step.done ? "text-muted line-through" : ""}>{step.label}</span>
                   </div>
                   {!step.done ? (
                     <a
@@ -119,7 +120,7 @@ export default async function DashboardPage() {
               ))}
             </div>
           </details>
-        </div>
+        </CardContent>
       </Card>
 
       {/* KPI cards */}
@@ -132,8 +133,10 @@ export default async function DashboardPage() {
 
       {/* quota gauge */}
       <Card>
-        <CardHeader title="Daily quota" subtitle={`${quotaUsed} / ${quotaCap} attempts today`} />
-        <div className="px-5 py-4">
+        <CardHeader>
+          <CardTitle className="text-sm">Daily quota</CardTitle>
+        </CardHeader>
+        <CardContent className="px-5 py-4">
           <div className="h-2 overflow-hidden rounded-full bg-surface-raised">
             <div
               className={`h-full rounded-full ${quotaPct > 80 ? "bg-rose-500" : "bg-accent"}`}
@@ -141,110 +144,146 @@ export default async function DashboardPage() {
             />
           </div>
           <p className="mt-2 text-xs text-muted">
-            Attempts count at dispatch — a failing review still spends quota, because the
-            LLM call already happened.
+            {counts.todayReviews} of {quotaCap} reviews today. Reviews count at dispatch —
+            a failing review still spends quota, because the LLM call already happened.
           </p>
-        </div>
+        </CardContent>
       </Card>
 
-      {/* installations + repos */}
-      {installations.map((installation, index) => (
-        <Card key={installation.id} id="repos">
-          <CardHeader
-            title={installation.accountLogin}
-            subtitle={`GitHub installation ${installation.appInstallationId}${keyStatuses[index] && (keyStatuses[index].nvidia.stored || keyStatuses[index].openrouter.stored) ? "" : " · no BYOK key"}`}
-            action={
-              <div className="flex flex-wrap items-center gap-2">
-                {installation.suspended ? (
-                  <Badge tone="red">suspended</Badge>
-                ) : (
-                  <Badge tone="green">active</Badge>
-                )}
+      {/* installations + repos — the #repos anchor always exists so the setup
+          banner's action never dead-ends, even with zero installations */}
+      <div id="repos" className="scroll-mt-16 space-y-8">
+        {installations.length === 0 ? (
+          <Card>
+            <CardContent>
+              <p className="py-8 text-center text-sm text-muted">
+                No app installation yet — install Patchter on your GitHub account, then
+                sign in again to sync your repositories.
+              </p>
+              <div className="flex justify-center">
+                <Button variant="outline" size="sm" asChild>
+                  <a
+                    href="https://github.com/apps/patchter-review/installations/new"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Install GitHub App <ArrowUpRight size={12} />
+                  </a>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ) : null}
+        {installations.map((installation, index) => (
+        <Card key={installation.id} id="repos" className="scroll-mt-16">
+          <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
+            <div>
+              <CardTitle className="text-sm">{installation.accountLogin}</CardTitle>
+              <p className="mt-0.5 text-xs text-muted">
+                GitHub installation {installation.appInstallationId}
+                {keyStatuses[index] && (keyStatuses[index].nvidia.stored || keyStatuses[index].openrouter.stored)
+                  ? ""
+                  : " · no BYOK key"}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {installation.suspended ? <Badge variant="destructive">suspended</Badge> : <Badge>active</Badge>}
+              <Button variant="outline" size="sm" className="h-7 text-xs" asChild>
                 <a
                   href={`https://github.com/settings/installations/${installation.appInstallationId}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted ring-1 ring-inset ring-border hover:bg-surface-raised hover:text-foreground"
                 >
                   Manage Repos on GitHub <ArrowUpRight size={12} />
                 </a>
-                <form action={syncReposAction}>
-                  <input type="hidden" name="installationId" value={installation.id} />
-                  <button
-                    type="submit"
-                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted ring-1 ring-inset ring-border hover:bg-surface-raised hover:text-foreground"
-                  >
-                    <RefreshCw size={12} /> Sync Repos
-                  </button>
-                </form>
-              </div>
-            }
-          />
+              </Button>
+              <SyncReposButton installationId={installation.id} />
+            </div>
+          </CardHeader>
           {installation.repos.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-muted">
-              No repos selected — add them in your GitHub App settings.
-            </p>
+            <CardContent>
+              <p className="py-8 text-center text-sm text-muted">
+                No repos selected — add them in your GitHub App settings, then Sync.
+              </p>
+            </CardContent>
           ) : (
             <Table>
-              <thead>
-                <tr>
-                  <Th>Repository</Th>
-                  <Th>PRs</Th>
-                  <Th>Rules</Th>
-                  <Th>Status</Th>
-                  <Th />
-                </tr>
-              </thead>
-              <tbody>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Repository</TableHead>
+                  <TableHead>PRs</TableHead>
+                  <TableHead>Rules</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {installation.repos.map((repo) => (
-                  <tr key={repo.id}>
-                    <Td className="font-medium">{repo.fullName}</Td>
-                    <Td className="text-muted">{repo._count.pullRequests}</Td>
-                    <Td className="text-xs text-muted">
+                  <TableRow key={repo.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={`https://github.com/${repo.fullName}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium hover:text-accent"
+                        >
+                          {repo.fullName}
+                        </a>
+                        <a
+                          href={`https://github.com/${repo.fullName}/pulls`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-muted hover:text-accent"
+                          title="Open pull requests"
+                        >
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                      <div className="mt-1.5 flex gap-1.5">
+                        <CommandChip command="@patchter diagram" />
+                        <CommandChip command="@patchter review" />
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-muted">{repo._count.pullRequests}</TableCell>
+                    <TableCell className="text-xs text-muted">
                       {repo.strictness}
                       {repo.ignorePaths.length > 0 ? ` · ${repo.ignorePaths.length} ignore globs` : ""}
                       {repo.customInstructions ? " · custom instructions" : ""}
-                    </Td>
-                    <Td>
-                      {repo.enabled ? (
-                        <Badge tone="green">active</Badge>
-                      ) : (
-                        <Badge tone="slate">paused</Badge>
-                      )}
-                    </Td>
-                    <Td>
-                      <div className="flex justify-end gap-1">
-                        <RepoRulesDrawer repo={repo as RepoRuleValues} />
+                    </TableCell>
+                    <TableCell>
+                      {repo.enabled ? <Badge>active</Badge> : <Badge variant="outline">paused</Badge>}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-1.5">
+                        <RepoRulesSheet repo={repo as RepoRuleValues} />
                         <form
                           action={async () => {
                             "use server";
                             await toggleRepoEnabled(repo.id, !repo.enabled);
                           }}
                         >
-                          <button
-                            type="submit"
-                            className="rounded px-2 py-1 text-xs text-muted hover:bg-surface-raised"
-                          >
-                            {repo.enabled ? "pause" : "resume"}
-                          </button>
+                          <Button variant="outline" size="sm" className="h-7 text-xs" type="submit">
+                            {repo.enabled ? "Pause" : "Resume"}
+                          </Button>
                         </form>
                       </div>
-                    </Td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
+              </TableBody>
             </Table>
           )}
         </Card>
       ))}
+      </div>
 
       {/* failure feed */}
       {failures.length > 0 && (
         <Card>
-          <CardHeader
-            title="Blocked & failed runs"
-            subtitle="Quota, missing keys, paused repos, dispatch failures — never silent"
-          />
+          <CardHeader>
+            <CardTitle className="text-sm">Blocked & failed runs</CardTitle>
+          </CardHeader>
           <ul className="divide-y divide-border">
             {failures.map((job) => (
               <li key={job.id} className="flex items-start justify-between px-5 py-3 text-sm">
@@ -266,55 +305,55 @@ export default async function DashboardPage() {
 
       {/* recent reviews */}
       <Card>
-        <CardHeader
-          title="Recent reviews"
-          action={
-            <Link href="/dashboard/reviews" className="text-xs text-accent hover:underline">
-              View all
-            </Link>
-          }
-        />
+        <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardTitle className="text-sm">Recent reviews</CardTitle>
+          <Link href="/dashboard/reviews" className="text-xs text-accent hover:underline">
+            View all
+          </Link>
+        </CardHeader>
         {recentReviews.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-muted">No reviews yet.</p>
+          <CardContent>
+            <p className="py-8 text-center text-sm text-muted">No reviews yet.</p>
+          </CardContent>
         ) : (
           <Table>
-            <thead>
-              <tr>
-                <Th>Repository</Th>
-                <Th>PR</Th>
-                <Th>Trigger</Th>
-                <Th>Status</Th>
-                <Th>Findings</Th>
-                <Th>Tokens</Th>
-                <Th>Finished</Th>
-              </tr>
-            </thead>
-            <tbody>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Repository</TableHead>
+                <TableHead>PR</TableHead>
+                <TableHead>Trigger</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Findings</TableHead>
+                <TableHead>Tokens</TableHead>
+                <TableHead>Finished</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {recentReviews.map((review) => (
-                <tr key={review.id}>
-                  <Td>{review.repoFullName}</Td>
-                  <Td>
+                <TableRow key={review.id}>
+                  <TableCell>{review.repoFullName}</TableCell>
+                  <TableCell>
                     <Link
                       href={`/dashboard/reviews/${review.id}`}
                       className="text-accent hover:underline"
                     >
                       #{review.prNumber}
                     </Link>
-                  </Td>
-                  <Td>
-                    <Badge tone={review.trigger === "comment" ? "blue" : "slate"}>
-                      {review.trigger === "comment" ? review.mode : "PR"}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={review.trigger === "comment" ? "default" : "outline"}>
+                      {runTypeLabel(review.trigger, review.mode)}
                     </Badge>
-                  </Td>
-                  <Td>
+                  </TableCell>
+                  <TableCell>
                     <StatusBadge status={review.status} />
-                  </Td>
-                  <Td className="text-muted">{review.findingsCount}</Td>
-                  <Td className="text-muted">{review.tokens.toLocaleString()}</Td>
-                  <Td className="text-muted">{relativeTime(review.finishedAt)}</Td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="text-muted">{review.findingsCount}</TableCell>
+                  <TableCell className="text-muted">{review.tokens.toLocaleString()}</TableCell>
+                  <TableCell className="text-muted">{relativeTime(review.finishedAt)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
+            </TableBody>
           </Table>
         )}
       </Card>
@@ -325,11 +364,11 @@ export default async function DashboardPage() {
 function KpiCard({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <Card>
-      <div className="px-5 py-4">
+      <CardContent className="px-5 py-4">
         <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
         <p className="mt-1.5 text-2xl font-bold tabular-nums">{value}</p>
         <p className="mt-0.5 text-xs text-muted">{sub}</p>
-      </div>
+      </CardContent>
     </Card>
   );
 }

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { io } from "next/cache";
 import { auth, signOut } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { cn } from "@/components/ui";
+import { PatchMark } from "@/components/patch-mark";
+import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/dashboard", label: "Overview" },
@@ -27,8 +28,8 @@ export default async function DashboardLayout({
     <div className="flex min-h-screen bg-background text-foreground">
       <aside className="sticky top-0 h-screen w-60 shrink-0 border-r border-border bg-surface">
         <div className="px-5 py-5">
-          <Link href="/dashboard" className="font-semibold tracking-tight">
-            🩹 Patchter
+          <Link href="/dashboard" className="flex items-center gap-2 font-semibold tracking-tight">
+            <PatchMark size={16} /> Patchter
           </Link>
         </div>
         <nav className="space-y-0.5 px-2">
@@ -42,9 +43,11 @@ export default async function DashboardLayout({
             </Link>
           ))}
         </nav>
-        <div className="absolute bottom-0 w-full border-t border-border p-3">
+        <div className="absolute bottom-0 w-full border-t border-border px-3 pb-14 pt-3">
           <div className="flex items-center justify-between px-2 py-1 text-xs text-muted">
-            <span>{session?.user?.login ?? session?.user?.email ?? "signed in"}</span>
+            <span className="truncate">
+              {session?.user?.login ?? session?.user?.email ?? "signed in"}
+            </span>
             <form
               action={async () => {
                 "use server";

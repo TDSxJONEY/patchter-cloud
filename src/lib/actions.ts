@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "./db";
 import { removeInstallationKey } from "./byok";
+import type { SyncResult } from "./github-sync";
 
 export async function toggleRepoEnabled(repoId: string, enabled: boolean): Promise<void> {
   await prisma.repo.update({ where: { id: repoId }, data: { enabled } });
@@ -12,12 +13,20 @@ export async function toggleRepoEnabled(repoId: string, enabled: boolean): Promi
 
 const VALID_STRICTNESS = ["relaxed", "balanced", "strict"] as const;
 
-export async function syncReposAction(formData: FormData): Promise<void> {
-  const installationId = String(formData.get("installationId") ?? "");
-  if (!installationId) return;
+export async function syncReposAction(
+  formDataOrId: FormData | string,
+): Promise<SyncResult> {
+  const installationId =
+    typeof formDataOrId === "string"
+      ? formDataOrId
+      : String(formDataOrId.get("installationId") ?? "");
+  if (!installationId) {
+    return { added: [], revoked: [], total: 0 };
+  }
   const { syncInstallationRepos } = await import("./github-sync");
-  await syncInstallationRepos(installationId);
+  const result = await syncInstallationRepos(installationId);
   revalidatePath("/dashboard");
+  return result;
 }
 
 export async function updateRepoRules(formData: FormData): Promise<void> {

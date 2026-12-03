@@ -13,6 +13,9 @@ import { parseBearer, verifyJobToken } from "@/lib/jobs";
 type CallbackBody = {
   status?: "success" | "partial" | "failed";
   summary?: string;
+  detail?: string;
+  mode?: "review" | "ask" | "diagram";
+  question?: string;
   findings?: unknown;
   trace?: unknown;
   provider?: string;
@@ -68,7 +71,9 @@ export async function POST(
       where: { jobId },
       data: {
         status: reviewStatus,
-        summary: body.summary ?? null,
+        // ask/diagram runs persist their REPLY text as the summary (the engine
+        // sends it as both summary and detail); review runs send the summary.
+        summary: body.summary ?? body.detail ?? null,
         findings: (body.findings ?? undefined) as object | undefined,
         trace: (body.trace ?? undefined) as object | undefined,
         provider: body.provider ?? null,

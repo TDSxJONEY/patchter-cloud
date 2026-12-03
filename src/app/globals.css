@@ -25,6 +25,24 @@
   --color-accent-strong: var(--accent-strong);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* shadcn/ui token surface, mapped onto the obsidian palette above — both
+     our components and registry components read one scale. */
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--background);
+  --color-secondary: var(--surface-raised);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted);
+  --color-accent-foreground: var(--background);
+  --color-destructive: #f43f5e;
+  --color-destructive-foreground: #fafafa;
+  --color-input: var(--border);
+  --color-ring: var(--accent);
+  --radius: 0.625rem;
 }
 
 body {
