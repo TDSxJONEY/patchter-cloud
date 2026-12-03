@@ -12,6 +12,7 @@
 import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 import { requireEnv } from "./env";
+import { syncUserAndInstallations } from "./auth-sync";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
@@ -24,6 +25,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
   trustHost: true,
   callbacks: {
+    // Used by src/proxy.ts: anonymous requests to /dashboard/* redirect to
+    // sign-in. Without this callback, `auth` as middleware passes everything
+    // through (it only *attaches* the session).
+    authorized({ auth }) {
+      return !!auth?.user;
+    },
+    async signIn({ profile }) {
+      const gh = profile as { id?: number; login?: string; avatar_url?: string };
+      if (gh.id === undefined) return true; // no profile: let auth proceed, sync skips
+      try {
+        await syncUserAndInstallations({
+          githubUserId: String(gh.id),
+          login: gh.login ?? "",
+          avatarUrl: gh.avatar_url,
+        });
+      } catch (error) {
+        // sync failure must never block login — the dashboard degrades to fewer rows
+        console.error("[auth] installation sync failed:", error);
+      }
+      return true;
+    },
     async jwt({ token, profile }) {
       // GitHub's numeric user id + login ride on the OAuth profile.
       if (profile) {
