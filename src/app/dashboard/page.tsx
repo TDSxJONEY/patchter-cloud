@@ -147,6 +147,9 @@ export default async function DashboardPage() {
             {counts.todayReviews} of {quotaCap} reviews today. Reviews count at dispatch —
             a failing review still spends quota, because the LLM call already happened.
           </p>
+          <p className="mt-1 text-xs text-muted">
+            Caps are set per repository in Rules. Usage resets daily.
+          </p>
         </CardContent>
       </Card>
 
