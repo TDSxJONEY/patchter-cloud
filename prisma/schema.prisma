@@ -1,0 +1,123 @@
+// Patchter Cloud data model (v0.1)
+// Pooled connection (DATABASE_URL) serves runtime queries; DIRECT_URL serves
+// migrations — Neon's pooler cannot run DDL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 7: connection URLs live in prisma7.config.ts (migrations) and in
+  // the PrismaClient adapter (runtime) — never in this file.
+}
+
+model User {
+  id           String         @id @default(cuid())
+  githubUserId String         @unique // GitHub's numeric user id (string)
+  login        String
+  avatarUrl    String?
+  createdAt    DateTime       @default(now())
+  installations Installation[]
+}
+
+model Installation {
+  id                String       @id @default(cuid())
+  appInstallationId String       @unique // 188590535
+  accountLogin      String // owner of the installed account
+  suspended         Boolean      @default(false) // true when the App is suspended/unsinstalled
+  createdAt         DateTime     @default(now())
+  users             User[]
+  repos             Repo[]
+  usageEvents       UsageEvent[]
+}
+
+model Repo {
+  id             String       @id @default(cuid())
+  installation   Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  installationId String
+  fullName       String // TDSxJONEY/pr-playground
+  enabled        Boolean      @default(true)
+  focus          String       @default("correctness, security, maintainability")
+  dailyCap       Int          @default(50)
+  denyExtra      String[]     @default([]) // extra globs appended to the engine's denylist
+  createdAt      DateTime     @default(now())
+  pullRequests   PullRequest[]
+
+  @@unique([installationId, fullName])
+}
+
+model PullRequest {
+  id        String   @id @default(cuid())
+  repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  repoId    String
+  number    Int
+  headSha   String
+  title     String
+  state     String   @default("open")
+  createdAt DateTime @default(now())
+  reviews   Review[]
+
+  @@unique([repoId, number])
+}
+
+enum ReviewStatus {
+  queued
+  running
+  success
+  partial
+  failed
+}
+
+model Review {
+  id        String       @id @default(cuid())
+  pr        PullRequest  @relation(fields: [prId], references: [id], onDelete: Cascade)
+  prId      String
+  jobId     String?      @unique // same id used as the Actions dispatch job_id
+  status    ReviewStatus @default(queued)
+  summary   String?
+  findings  Json? // merged analyzer + synthesis findings (engine Finding shape)
+  trace     Json? // full trace.jsonl events (jsonb in beta; object store later)
+  provider  String?
+  llmCalls  Int          @default(0)
+  tokens    Int          @default(0)
+  error     String?
+  startedAt DateTime?
+  finishedAt DateTime?
+  createdAt DateTime     @default(now())
+}
+
+enum JobStatus {
+  queued
+  dispatched
+  running
+  completed
+  failed
+}
+
+model Job {
+  id               String    @id @default(cuid()) // doubles as the Actions job_id
+  deliveryId       String    @unique // X-GitHub-Delivery: webhook replays are no-ops
+  event            String // pull_request | issue_comment | workflow_dispatch
+  repoFullName     String?
+  prNumber         Int?
+  headSha          String?
+  status           JobStatus @default(queued)
+  attempts         Int       @default(0)
+  error            String?
+  manifestConsumed Boolean   @default(false) // single-use flag: HMAC manifest tokens are one-shot
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model UsageEvent {
+  id             String       @id @default(cuid())
+  installation   Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  installationId String
+  date           DateTime     @db.Date
+  reviews        Int          @default(0)
+  tokens         Int          @default(0)
+
+  @@unique([installationId, date]) // one row per install per day: quota = sum/row
+}
