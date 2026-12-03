@@ -21,7 +21,7 @@ export function runTypeLabel(trigger: string, mode: string): string {
 
 /** Provider display name for the raw provider:model slug. */
 export function providerLabel(slug: string | null): string {
-  if (!slug) return "unknown";
+  if (!slug) return "pending";
   const prefix = slug.split(":", 1)[0].toLowerCase();
   const nameMap: Record<string, string> = {
     nvidia: "NVIDIA NIM",

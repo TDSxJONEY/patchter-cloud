@@ -107,7 +107,7 @@ export default async function LandingPage() {
             {
               icon: MessagesSquare,
               title: "GitHub-native by default",
-              body: "Every PR gets one sticky review comment — walkthrough, changes table, severity-ranked findings. Ask @patchter anything, request a diagram, or force a re-review, right in the thread.",
+              body: "Every PR gets one review comment that updates in place — walkthrough, changes table, severity-ranked findings. Ask @patchter anything, request a diagram, or force a re-review, right in the thread.",
             },
             {
               icon: ShieldCheck,

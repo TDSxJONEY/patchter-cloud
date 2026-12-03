@@ -67,8 +67,8 @@ function extractMermaid(text: string): string | null {
 }
 
 const INTERACTIVE_EXPLANATION: Record<string, string> = {
-  ask: "**Interactive Q&A runs don't produce findings.** This run answered a reviewer's question in the PR thread, grounded in the PR diff and the latest stored review. Open a PR auto-review to see severity-ranked findings.",
-  diagram: "**Diagram runs don't produce findings.** This run drew a Mermaid diagram on request and posted it to the PR thread. Open a PR auto-review to see severity-ranked findings.",
+  ask: "**Interactive Q&A runs don't produce findings.** This run answered a reviewer's question in the PR thread, grounded in the PR diff and the latest stored review. Trigger a PR review to see severity-ranked findings.",
+  diagram: "**Diagram runs don't produce findings.** This run drew a Mermaid diagram on request and posted it to the PR thread. Trigger a PR review to see severity-ranked findings.",
 };
 
 export function ReviewInspector({ review }: { review: InspectorReview }) {
