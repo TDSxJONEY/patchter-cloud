@@ -14,7 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CommandChip, RepoRulesSheet, type RepoRuleValues } from "./repo-rules-sheet";
+import { RepoRulesSheet, type RepoRuleValues } from "./repo-rules-sheet";
+import { CommandChip } from "@/components/command-chip";
 import { SyncReposButton } from "./sync-repos-button";
 import { jobLabel, runTypeLabel } from "@/lib/trigger-label";
 

@@ -3,7 +3,7 @@
 /** Per-repo rules in a shadcn slide-over Sheet, with copyable @patchter chips. */
 
 import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -109,28 +109,5 @@ export function RepoRulesSheet({ repo }: { repo: RepoRuleValues }) {
         </form>
       </SheetContent>
     </Sheet>
-  );
-}
-
-export function CommandChip({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      title={`Copy "${command}" to comment on a PR`}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(command);
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1500);
-        } catch {
-          // clipboard blocked (http origin): select-style fallback is overkill here
-        }
-      }}
-      className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-muted transition-colors hover:border-accent/50 hover:text-accent"
-    >
-      {copied ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
-      {command}
-    </button>
   );
 }
