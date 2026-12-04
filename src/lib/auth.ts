@@ -47,11 +47,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return true;
     },
     async jwt({ token, profile }) {
-      // GitHub's numeric user id + login ride on the OAuth profile.
+      // GitHub's numeric user id + login + avatar ride on the OAuth profile.
       if (profile) {
-        const gh = profile as { id?: number; login?: string };
+        const gh = profile as { id?: number; login?: string; avatar_url?: string };
         if (gh.id !== undefined) token.githubUserId = String(gh.id);
         if (gh.login) token.login = gh.login;
+        if (gh.avatar_url) token.avatarUrl = gh.avatar_url;
       }
       return token;
     },
@@ -59,6 +60,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (session.user) {
         session.user.login = (token.login as string) ?? null;
         session.user.githubUserId = (token.githubUserId as string) ?? null;
+        session.user.avatarUrl = (token.avatarUrl as string) ?? null;
       }
       return session;
     },

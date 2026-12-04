@@ -6,6 +6,7 @@ declare module "next-auth" {
     user: {
       login?: string | null;
       githubUserId?: string | null;
+      avatarUrl?: string | null;
     } & DefaultSession["user"];
   }
   interface User {
@@ -18,5 +19,6 @@ declare module "next-auth/jwt" {
   interface JWT {
     login?: string;
     githubUserId?: string;
+    avatarUrl?: string;
   }
 }
