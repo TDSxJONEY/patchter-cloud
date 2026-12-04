@@ -93,12 +93,23 @@ export async function getDashboardCounts() {
   };
 }
 
-/** Blocked/failed jobs with their reasons — the failure-surfacing feed. */
+/** Blocked/failed jobs with their reasons — the failure-surfacing feed.
+ * Each row is enriched with its review id (Review.jobId is an optional unique
+ * back-pointer) so the dashboard can link straight to the failed run's detail
+ * instead of dead-ending the user on a bare error line. */
 export async function listRecentFailures(take = 10) {
-  return prisma.job.findMany({
+  const jobs = await prisma.job.findMany({
     where: { status: "failed" },
     take,
     orderBy: { updatedAt: "desc" },
     include: { installation: true },
   });
+  const reviews = await prisma.review.findMany({
+    where: { jobId: { in: jobs.map((job) => job.id) } },
+    select: { jobId: true, id: true },
+  });
+  const reviewIdByJob = new Map(
+    reviews.map((review) => [review.jobId as string, review.id]),
+  );
+  return jobs.map((job) => ({ ...job, reviewId: reviewIdByJob.get(job.id) ?? null }));
 }

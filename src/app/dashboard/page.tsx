@@ -16,7 +16,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CommandChip, RepoRulesSheet, type RepoRuleValues } from "./repo-rules-sheet";
 import { SyncReposButton } from "./sync-repos-button";
-import { runTypeLabel } from "@/lib/trigger-label";
+import { jobLabel, runTypeLabel } from "@/lib/trigger-label";
 
 function relativeTime(date: Date | null): string {
   if (!date) return "—";
@@ -294,10 +294,21 @@ export default async function DashboardPage() {
             {failures.map((job) => (
               <li key={job.id} className="flex items-start justify-between px-5 py-3 text-sm">
                 <div>
+                  {/* the run's type in shared vocabulary; the repo/PR links to the
+                      run's detail so a surfaced failure never dead-ends */}
                   <span className="font-medium">
-                    {job.repoFullName}#{job.prNumber}
+                    {job.reviewId ? (
+                      <Link
+                        href={`/dashboard/reviews/${job.reviewId}`}
+                        className="text-accent hover:underline"
+                      >
+                        {job.repoFullName}#{job.prNumber}
+                      </Link>
+                    ) : (
+                      `${job.repoFullName}#${job.prNumber}`
+                    )}
                   </span>{" "}
-                  <span className="font-mono text-xs text-muted">{job.mode}</span>
+                  <span className="text-muted">{jobLabel(job.event, job.mode)}</span>
                   <span className="ml-2 text-rose-400">{job.error ?? "failed"}</span>
                 </div>
                 <span className="shrink-0 text-xs text-muted">

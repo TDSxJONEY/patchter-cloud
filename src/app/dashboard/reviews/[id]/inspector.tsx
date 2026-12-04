@@ -274,7 +274,7 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
               <div className="px-4 py-3 text-sm">
                 <Workflow size={13} className="mr-2 inline text-accent" />
                 <code className="mr-2 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-muted">
-                  {review.mode}
+                  {runTypeLabel(review.trigger, review.mode)}
                 </code>
                 {review.mode === "ask"
                   ? `Answer: "${review.question ?? "question not recorded"}"`

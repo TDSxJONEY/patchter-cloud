@@ -19,6 +19,13 @@ export function runTypeLabel(trigger: string, mode: string): string {
   return TRIGGER_LABEL.review;
 }
 
+/** Label for a job record - Job carries the webhook `event`
+ * (pull_request | issue_comment | workflow_dispatch), not a `trigger`, so map
+ * the event onto the same vocabulary instead of inventing a second one. */
+export function jobLabel(event: string, mode: string): string {
+  return runTypeLabel(event === "issue_comment" ? "comment" : "pr", mode);
+}
+
 /** Provider display name for the raw provider:model slug. */
 export function providerLabel(slug: string | null): string {
   if (!slug) return "pending";
