@@ -1,16 +1,45 @@
-/** Dashboard chrome: dark sidebar shell (3 pillars) + status + profile menu. */
+/** Dashboard chrome: collapsible shadcn Sidebar shell (Ctrl+B) — installation
+ *  switcher, 4-item primary nav, profile popover. Warm-charcoal surfaces via
+ *  the --sidebar-* tokens in globals.css. The floating status bar and the
+ *  hardcoded "Live demo" link are gone: every control here is data-driven. */
+
 import Link from "next/link";
 import { io } from "next/cache";
+import { ChevronsUpDown, LogOut, Plus, UserRound } from "lucide-react";
 import { auth, signOut } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { installationKeyStatus } from "@/lib/byok";
 import { PatchMark } from "@/components/patch-mark";
-import { cn } from "@/lib/utils";
+import { CommandChip } from "@/components/command-chip";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+} from "@/components/ui/sidebar";
+import { SidebarNav } from "./sidebar-nav";
+import { SidebarInsetHeader } from "./sidebar-inset-header";
 
-const NAV = [
-  { href: "/dashboard", label: "Overview" },
-  { href: "/dashboard/reviews", label: "Run History" },
-  { href: "/dashboard/settings", label: "BYOK & Quotas" },
-];
+const PR_COMMANDS = ["@patchter review", "@patchter diagram", "@patchter ask"] as const;
 
 export default async function DashboardLayout({
   children,
@@ -20,70 +49,188 @@ export default async function DashboardLayout({
   await io();
   const session = await auth();
   const installations = await prisma.installation.findMany({
-    select: { appInstallationId: true, accountLogin: true, suspended: true },
+    select: { id: true, appInstallationId: true, accountLogin: true, suspended: true },
+    orderBy: { accountLogin: "asc" },
   });
-  const suspended = installations.filter((i) => i.suspended).length;
+  const keyStatuses = await Promise.all(
+    installations.map((installation) => installationKeyStatus(installation.id)),
+  );
+  // Tier = does this installation carry its own keys (BYOK) or ride Patchter's
+  // hosted free tier? Drives the badge next to every account in the switcher.
+  const isByok = installations.map((_, index) => {
+    const keys = keyStatuses[index];
+    return keys.nvidia.stored || keys.openrouter.stored;
+  });
+
+  const active = installations[0];
+  const login = session?.user?.login ?? "signed in";
+  const avatar = session?.user?.avatarUrl ?? session?.user?.image ?? null;
+  const initials = login.slice(0, 2).toUpperCase();
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      <aside className="sticky top-0 h-screen w-60 shrink-0 border-r border-border bg-surface">
-        <div className="px-5 py-5">
-          <Link href="/dashboard" className="flex items-center gap-2 font-semibold tracking-tight">
-            <PatchMark size={16} /> Patchter
-          </Link>
-        </div>
-        <nav className="space-y-0.5 px-2">
-          {NAV.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="block rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-raised hover:text-foreground"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="absolute bottom-0 w-full border-t border-border px-3 pb-14 pt-3">
-          <div className="flex items-center justify-between px-2 py-1 text-xs text-muted">
-            <span className="truncate">
-              {session?.user?.login ?? session?.user?.email ?? "signed in"}
-            </span>
-            <form
-              action={async () => {
-                "use server";
-                await signOut({ redirectTo: "/" });
-              }}
-            >
-              <button type="submit" className="hover:text-foreground">
-                Sign out
-              </button>
-            </form>
-          </div>
-        </div>
-      </aside>
+    <SidebarProvider>
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <SidebarMenuButton
+                    size="lg"
+                    className="data-[state=open]:bg-sidebar-accent"
+                    aria-label="Switch GitHub installation"
+                  >
+                    <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-accent text-sidebar-accent-foreground">
+                      <PatchMark size={16} />
+                    </span>
+                    <span className="grid flex-1 text-left text-sm leading-tight">
+                      <span className="truncate font-semibold">
+                        {active ? active.accountLogin : "No installation yet"}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {active ? (isByok[0] ? "BYOK" : "Free Tier") : "Connect GitHub"}
+                      </span>
+                    </span>
+                    <ChevronsUpDown className="ml-auto size-4" />
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="bottom" align="start" className="w-72">
+                  <DropdownMenuLabel>GitHub installations</DropdownMenuLabel>
+                  {installations.length === 0 ? (
+                    <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                      No installations synced yet. Install the GitHub App, then sign in
+                      again to sync.
+                    </p>
+                  ) : null}
+                  {installations.map((installation, index) => (
+                    <DropdownMenuItem key={installation.id} asChild>
+                      <a
+                        href={`https://github.com/settings/installations/${installation.appInstallationId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2"
+                      >
+                        <span className="truncate">{installation.accountLogin}</span>
+                        {installation.suspended ? (
+                          <Badge className="border-amber-500/30 bg-amber-500/10 text-amber-400">
+                            suspended
+                          </Badge>
+                        ) : isByok[index] ? (
+                          <Badge>BYOK</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-muted-foreground">
+                            Free Tier
+                          </Badge>
+                        )}
+                      </a>
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <a
+                      href="https://github.com/apps/patchter-review/installations/new"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2"
+                    >
+                      <Plus className="size-4" />
+                      Install on another account
+                    </a>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-border px-6 py-3">
-          <div className="flex items-center gap-2 text-xs text-muted">
-            <span
-              className={cn(
-                "inline-flex h-2 w-2 rounded-full",
-                suspended > 0 ? "bg-amber-400" : "bg-emerald-500",
-              )}
-            />
-            {installations.length} installation{installations.length === 1 ? "" : "s"}
-            {suspended > 0 ? ` · ${suspended} suspended` : ""}
-            {installations[0] ? ` · ${installations[0].accountLogin}` : ""}
-          </div>
-          <a
-            href="https://github.com/TDSxJONEY/pr-playground/pull/1"
-            className="text-xs text-muted hover:text-foreground"
-          >
-            Live demo ↗
-          </a>
-        </header>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarNav />
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <SidebarMenuButton
+                    size="lg"
+                    className="data-[state=open]:bg-sidebar-accent"
+                    aria-label="Account menu"
+                  >
+                    <Avatar className="size-8 rounded-lg ring-1 ring-sidebar-border/60">
+                      {avatar ? <AvatarImage src={avatar} alt={login} /> : null}
+                      {/* explicit sidebar-accent colors: the registry default
+                          bg-muted/text-muted-foreground both resolve to
+                          #a1a1aa here — 1:1 invisible initials */}
+                      <AvatarFallback className="rounded-lg bg-sidebar-accent text-xs text-sidebar-accent-foreground">
+                        {initials || <UserRound className="size-4" />}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="grid flex-1 text-left text-sm leading-tight">
+                      <span className="truncate font-semibold">{login}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        GitHub account
+                      </span>
+                    </span>
+                    <ChevronsUpDown className="ml-auto size-4" />
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" className="w-72">
+                  <DropdownMenuLabel>Quickstart & PR commands</DropdownMenuLabel>
+                  <div className="flex flex-col gap-1.5 px-2 py-1.5">
+                    {PR_COMMANDS.map((command) => (
+                      <CommandChip key={command} command={command} className="w-fit" />
+                    ))}
+                  </div>
+                  <p className="px-2 pb-2 text-xs text-muted-foreground">
+                    Paste a command in any pull-request thread on a watched repository.
+                  </p>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/dashboard/settings" className="flex items-center gap-2">
+                      <UserRound className="size-4" />
+                      Account
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <form
+                      action={async () => {
+                        "use server";
+                        await signOut({ redirectTo: "/" });
+                      }}
+                    >
+                      <button
+                        type="submit"
+                        className="flex w-full items-center gap-2 text-left"
+                      >
+                        <LogOut className="size-4" />
+                        Sign out
+                      </button>
+                    </form>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+
+      {/* min-w-0 keeps a 900px half-screen from overflowing horizontally */}
+      <SidebarInset className="min-w-0">
+        {/* The trigger lives in the inset header, not the sidebar itself: on
+            <1024px the sidebar collapses in place / becomes a sheet, so an
+            in-sidebar trigger would be unreachable while closed. The header is
+            a client component so its hint tracks the sidebar's live state. */}
+        <SidebarInsetHeader />
         <main className="min-w-0 flex-1 p-6">{children}</main>
-      </div>
-    </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
