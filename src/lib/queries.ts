@@ -1,6 +1,7 @@
 /** Dashboard read models. Server components only — these never ship to the client. */
 
 import { prisma } from "./db";
+import { DEFAULT_DAILY_CAP, effectiveDailyCap } from "./quota";
 
 export type DashboardReview = {
   id: string;
@@ -73,23 +74,58 @@ export async function getReviewDetail(id: string) {
 
 export async function getDashboardCounts() {
   const today = new Date(new Date().toISOString().slice(0, 10));
-  const [installations, repos, reviews, findings, todayUsage] = await Promise.all([
-    prisma.installation.count(),
-    prisma.repo.count(),
-    prisma.review.count(),
-    prisma.usageEvent.aggregate({ _sum: { reviews: true, tokens: true } }),
-    prisma.usageEvent.aggregate({
-      where: { date: today },
-      _sum: { reviews: true },
-    }),
-  ]);
+  const [installations, repos, activeRepos, reviews, findings, todayUsage, tiers] =
+    await Promise.all([
+      prisma.installation.count(),
+      prisma.repo.count(),
+      // "Active repos" means enabled: a paused repo is not being reviewed, so
+      // counting it as watched overstated the KPI the Overview leads with.
+      prisma.repo.count({ where: { enabled: true } }),
+      prisma.review.count(),
+      prisma.usageEvent.aggregate({ _sum: { reviews: true, tokens: true } }),
+      prisma.usageEvent.aggregate({
+        where: { date: today },
+        _sum: { reviews: true },
+      }),
+      // Tier evidence: does ANY installation carry its own key? That single
+      // bit decides whether the Overview quotes the free cap or the BYOK cap.
+      prisma.installation.findMany({
+        select: {
+          repos: { select: { dailyCap: true } },
+          _count: { select: { llmKeys: true } },
+        },
+      }),
+    ]);
+
+  // Usage counts per installation per day, so "today" already is the
+  // installation-level number the cap is checked against.
+  const todayReviews = todayUsage._sum.reviews ?? 0;
+  const byok = tiers.some((installation) => installation._count.llmKeys > 0);
+  const repoCaps = tiers.flatMap((installation) =>
+    installation.repos.map((repo) => repo.dailyCap),
+  );
+  // A cap is per installation; with several installed accounts we quote the
+  // largest one any of them could use today (the free tier's flat 10 is
+  // per installation too, and never 0 — no divide-by-zero in the KPI bar).
+  const effectiveCap = byok
+    ? effectiveDailyCap(true, repoCaps.length ? Math.max(...repoCaps) : DEFAULT_DAILY_CAP)
+    : effectiveDailyCap(false, DEFAULT_DAILY_CAP);
+
   return {
     installations,
     repos,
+    activeRepos,
     reviews,
-    todayReviews: todayUsage._sum.reviews ?? 0,
+    todayReviews,
     totalReviews: findings._sum.reviews ?? 0,
     totalTokens: findings._sum.tokens ?? 0,
+    // What the "Reviews today" KPI card renders: usage, the cap in force, and
+    // which tier that cap came from (drives the BYOK upsell inside the card).
+    quota: {
+      todayReviews,
+      effectiveCap,
+      tier: byok ? ("byok" as const) : ("free" as const),
+    },
   };
 }
 
