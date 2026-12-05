@@ -97,19 +97,21 @@ export async function getDashboardCounts() {
       }),
     ]);
 
-  // Usage counts per installation per day, so "today" already is the
-  // installation-level number the cap is checked against.
+  // todayReviews aggregates EVERY installation's usage row, so the cap beside
+  // it must aggregate too — or three installs at 3/10 each would read "9 of 10"
+  // and paint a near-cap bar while each install is well under its own limit.
+  // The dispatch check (/cap) stays per installation in webhooks.ts; this is
+  // the account-wide roll-up the Overview quotes, and the caption says the cap
+  // is "per installation daily" so the arithmetic stays explainable.
   const todayReviews = todayUsage._sum.reviews ?? 0;
   const byok = tiers.some((installation) => installation._count.llmKeys > 0);
   const repoCaps = tiers.flatMap((installation) =>
     installation.repos.map((repo) => repo.dailyCap),
   );
-  // A cap is per installation; with several installed accounts we quote the
-  // largest one any of them could use today (the free tier's flat 10 is
-  // per installation too, and never 0 — no divide-by-zero in the KPI bar).
-  const effectiveCap = byok
+  const perInstallationCap = byok
     ? effectiveDailyCap(true, repoCaps.length ? Math.max(...repoCaps) : DEFAULT_DAILY_CAP)
     : effectiveDailyCap(false, DEFAULT_DAILY_CAP);
+  const effectiveCap = perInstallationCap * Math.max(installations, 1);
 
   return {
     installations,

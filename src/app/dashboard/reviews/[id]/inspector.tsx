@@ -286,7 +286,12 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
                   llm
                 </code>
                 {review.mode === "ask" ? "Grounded answer generated" : "Diagram generated"} via{" "}
-                {review.provider ?? "the configured provider"}
+                {/* providerLabel, not the raw provider:model slug — the Metadata
+                    tab on the same run already says "NVIDIA NIM", so a Trace row
+                    reading "nvidia:stepfun-ai/step-5-preview" contradicts it.
+                    providerLabel returns "pending" for null, so the null case is
+                    handled separately to keep the prose fallback. */}
+                {review.provider ? providerLabel(review.provider) : "the configured provider"}
                 {review.llmCalls > 0 ? ` · ${review.llmCalls} call${review.llmCalls === 1 ? "" : "s"}` : ""}
               </div>
               <div className="px-4 py-3 text-sm">

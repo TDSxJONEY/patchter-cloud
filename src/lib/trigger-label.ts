@@ -35,5 +35,7 @@ export function providerLabel(slug: string | null): string {
     openrouter: "OpenRouter",
     mock: "Mock (offline)",
   };
-  return nameMap[prefix] ?? slug;
+  // fall back to the bare prefix rather than the whole slug: an unmapped
+  // provider must not re-leak the model path into a user-facing panel
+  return nameMap[prefix] ?? prefix;
 }
