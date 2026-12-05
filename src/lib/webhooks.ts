@@ -12,7 +12,7 @@
 import { prisma } from "./db";
 import { dispatchEnabled, dispatchReviewJob } from "./jobs";
 import { resolveLlmKeys } from "./byok";
-import { checkDailyQuota } from "./quota";
+import { checkDailyQuota, effectiveDailyCap } from "./quota";
 
 type Payload = Record<string, unknown>;
 
@@ -321,14 +321,25 @@ async function dispatchOrBlock(params: {
   review: { id: string };
 }): Promise<{ handled: boolean; detail: string }> {
   const { jobId, installationId, repo, review } = params;
-  const quota = await checkDailyQuota(installationId, repo.dailyCap);
+  // Keys first, because the KEY SOURCE IS THE TIER: a stored LlmKey (BYOK)
+  // unlocks the repo's own daily cap, while the beta-env fallback is the free
+  // hosted tier — still dispatch-capable, so it never blocks, it only pins the
+  // flat 10/installation/day. Resolving keys is a cheap indexed read, so doing
+  // it before the quota aggregate costs nothing and keeps the cap honest.
   const keys = repo.enabled ? await resolveLlmKeys(installationId) : { source: "none" as const };
+  const byok = keys.source === "byok";
+  const cap = effectiveDailyCap(byok, repo.dailyCap);
+  const quota = await checkDailyQuota(installationId, cap);
+  const quotaReason =
+    `daily ${byok ? "" : "free-tier "}limit reached ` +
+    `(${quota.used}/${quota.cap} reviews on ${byok ? "your own keys" : "hosted keys"}) — ` +
+    `${byok ? "raise the daily cap in repository rules" : "add your own key in Settings for higher limits"}`;
   const blockReason = !repo.enabled
     ? "repository is paused"
     : !quota.allowed
-      ? `daily quota exceeded (${quota.used}/${quota.cap})`
+      ? quotaReason
       : keys.source === "none"
-        ? "no LLM key configured for this installation"
+        ? "no LLM key available for this installation — add your own key in Settings, or retry when hosted keys return"
         : null;
 
   if (blockReason) {
