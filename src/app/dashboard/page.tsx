@@ -30,12 +30,14 @@ import { FirstReviewCard } from "./first-review-card";
 
 function relativeTime(date: Date | null): string {
   if (!date) return "—";
-  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+  // floor, not round: Math.round makes a 90-second-old run read "2m ago",
+  // which ages data the user just watched happen
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
+  const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
-  return `${Math.round(hours / 24)}d ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
 export default async function DashboardPage() {
@@ -96,7 +98,7 @@ export default async function DashboardPage() {
             />
             {tier === "free" ? (
               <p className="mt-2 text-xs text-muted">
-                Free tier: 10 reviews per installation daily.{" "}
+                Free tier: 10 reviews per installation daily, resets at 00:00 UTC.{" "}
                 <Link href="/dashboard/settings" className="text-accent hover:underline">
                   Add your own key for higher limits
                 </Link>
@@ -258,6 +260,14 @@ export default async function DashboardPage() {
                 ))}
               </ul>
             )}
+            {/* listReviews caps at 8 rows; without this a busy account would
+                silently hide runs behind a card that looks complete */}
+            {recentReviews.length > 0 && counts.reviews > recentReviews.length ? (
+              <p className="px-5 pb-3 text-xs text-muted">
+                Showing the {recentReviews.length} most recent of {counts.reviews.toLocaleString()}{" "}
+                runs.
+              </p>
+            ) : null}
           </Card>
 
           <Card className="flex-1">
