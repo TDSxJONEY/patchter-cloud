@@ -5,10 +5,13 @@
  * spellings ("ask" raw vs "@patchter Q&A"). Change it here, it changes
  * everywhere. */
 
+// "diagram" matches the REVIEW_FILTERS pill label exactly: the pill row reads
+// "@patchter Diagrams", so a diagram run's badge would otherwise contradict the
+// pill the user clicked to find it.
 const TRIGGER_LABEL: Record<string, string> = {
   review: "PR review",
   ask: "@patchter Q&A",
-  diagram: "@patchter diagram",
+  diagram: "@patchter Diagrams",
 };
 
 /** Label for a run's trigger + mode (e.g. ("comment", "ask") -> "@patchter Q&A"). */

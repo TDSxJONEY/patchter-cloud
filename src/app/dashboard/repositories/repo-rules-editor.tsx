@@ -121,6 +121,13 @@ export function RepoRulesEditor({
           }}
         >
           <input type="hidden" name="repoId" value={repo.id} />
+          {/* A disabled input is not submitted, so updateRepoRules would fall
+              back to its 50 default and overwrite a repo that had some other
+              value — the stored number diverging from what the UI showed. Send
+              the repo's real cap through so a free-tier save is a no-op on it. */}
+          {tier === "free" ? (
+            <input type="hidden" name="dailyCap" value={repo.dailyCap} />
+          ) : null}
 
           <label className="block text-sm">
             <span className="text-muted">Strictness</span>
