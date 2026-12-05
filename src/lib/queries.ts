@@ -92,7 +92,12 @@ export async function listReviews(
 /** Uncounted totals for the Run History stat strip. The M2 council found the
  *  strip was summing a capped `listReviews(100)` slice, so past 100 runs the
  *  numbers understated the truth with no disclosure. These are aggregates over
- *  ALL rows, so the strip is right regardless of the table's page size. */
+ *  ALL rows, so the strip is right regardless of the table's page size.
+ *
+ *  Findings is a Json column, so the element count needs raw SQL: counting rows
+ *  with a non-null findings column would report "8" for a page where most runs
+ *  produced none, which is exactly the kind of number the data-state critic
+ *  exists to catch. The CASE guards against a non-array payload. */
 export async function getReviewTotals(): Promise<{
   totalRuns: number;
   totalTokens: number;
@@ -104,15 +109,17 @@ export async function getReviewTotals(): Promise<{
     prisma.review.count(),
     prisma.review.aggregate({ _sum: { tokens: true } }),
     prisma.review.count({ where: { trigger: "pr" } }),
-    // findings is a Json column; count rows rather than array elements so the
-    // strip never lies about a sum it cannot see inside the JSON
-    prisma.review.count({ where: { findings: { not: undefined } } }),
+    prisma.$queryRaw<{ total: number }[]>`
+      SELECT COALESCE(
+        SUM(CASE WHEN jsonb_typeof(findings) = 'array' THEN jsonb_array_length(findings) ELSE 0 END),
+        0
+      )::int AS total FROM "Review"
+    `,
   ]);
   return {
     totalRuns: runs,
     totalTokens: tokens._sum.tokens ?? 0,
-    // rows carrying findings, not findings themselves — the strip says so
-    totalFindings: findings,
+    totalFindings: Number(findings[0]?.total ?? 0),
     prRuns,
     commandRuns: runs - prRuns,
   };
