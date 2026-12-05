@@ -148,8 +148,8 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
             <div className="rounded-xl border border-border bg-surface p-5 text-sm">
               <p className="text-muted">
                 No reply text persisted for this run. The answer was posted to the PR
-                thread — open it there, or download `trace.json` from the Metadata tab for
-                the run record.
+                thread — open it there, or download `trace.json` from the Download JSON tab
+                for the run record.
               </p>
               <a
                 href={`https://github.com/${review.repoFullName}/pull/${review.prNumber}`}

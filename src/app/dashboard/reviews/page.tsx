@@ -72,7 +72,7 @@ export default async function ReviewsPage({
       {/* stat strip — aggregated over ALL rows, never the page slice */}
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Total runs" value={totals.totalRuns.toLocaleString()} />
-        <Stat label="Runs with findings" value={totals.totalFindings.toLocaleString()} />
+        <Stat label="Total findings" value={totals.totalFindings.toLocaleString()} />
         <Stat
           label="Tokens"
           value={totals.totalTokens.toLocaleString()}
