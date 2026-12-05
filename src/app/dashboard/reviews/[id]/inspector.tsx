@@ -7,7 +7,7 @@ import { Download, MessageSquareText, Workflow } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { MermaidBlock } from "@/components/mermaid-block";
 import { Badge } from "@/components/ui/badge";
-import { runTypeLabel } from "@/lib/trigger-label";
+import { runTypeLabel, providerLabel } from "@/lib/trigger-label";
 import { SeverityBadge } from "@/components/ui/severity-badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -351,7 +351,7 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
           </div>
           <dl className="grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-2">
             <Meta label="Review id" value={review.id.slice(-8)} mono />
-            <Meta label="Provider" value={review.provider ?? "—"} mono />
+            <Meta label="Provider" value={providerLabel(review.provider)} mono />
             <Meta label="LLM calls" value={String(review.llmCalls)} />
             <Meta label="Tokens" value={review.tokens.toLocaleString()} />
           </dl>

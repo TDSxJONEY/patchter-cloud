@@ -9,13 +9,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { providerLabel, runTypeLabel } from "@/lib/trigger-label";
 import { cn } from "@/lib/utils";
 
-function relativeTime(date: Date | null): string {
-  if (!date) return "—";
-  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+/** Relative time for the Finished column. An unfinished run has no finishedAt,
+ *  so it falls back to createdAt — otherwise the two queued runs render "—"
+ *  here while the Overview shows them as "1d ago", which is the same row on two
+ *  screens disagreeing about when a run happened. */
+function relativeTime(review: { finishedAt: Date | null; createdAt: Date }): string {
+  const date = review.finishedAt ?? review.createdAt;
+  // floor, not round: Math.round ages a 90-second-old run to "2m ago"
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
+  const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
-  return `${Math.round(hours / 24)}d ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
 const rowLabel = (review: { trigger: string; mode: string }) =>
@@ -158,7 +164,7 @@ export default async function ReviewsPage({
                   <TableCell className="text-muted">{review.findingsCount}</TableCell>
                   <TableCell className="text-muted">{review.tokens.toLocaleString()}</TableCell>
                   <TableCell className="text-muted">{providerLabel(review.provider)}</TableCell>
-                  <TableCell className="text-muted">{relativeTime(review.finishedAt)}</TableCell>
+                  <TableCell className="text-muted">{relativeTime(review)}</TableCell>
                   <TableCell>
                     <Link
                       href={`/dashboard/reviews/${review.id}`}
