@@ -12,8 +12,9 @@
  *  how a UI ends up lying about which repos are watched. */
 
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowUpRight, RotateCw, Save } from "lucide-react";
+import { RotateCw, Save } from "lucide-react";
 import { toggleRepoEnabled, updateRepoRules } from "@/lib/actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -80,7 +81,7 @@ export function RepoRulesEditor({
           rel="noreferrer"
           className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline"
         >
-          Open pull requests <ArrowUpRight size={11} />
+          Open pull requests
         </a>
       </CardHeader>
 
@@ -160,23 +161,37 @@ export function RepoRulesEditor({
           <div>
             <label className="block text-sm" htmlFor={`cap-${repo.id}`}>
               <span className="text-muted">Daily review cap</span>
-              <div className="mt-1.5 flex items-center gap-3">
+              <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                {/* Free tier: the field is inert (dispatch enforces a flat 10
+                    per installation on hosted keys), so an editable input that
+                    saves with "Rules saved" lets the user set 100, be told it
+                    worked, and never learn that 10 is still in force. Show the
+                    number that will actually apply instead of accepting a lie. */}
                 <Input
                   id={`cap-${repo.id}`}
                   name="dailyCap"
                   type="number"
                   min={limits.min}
                   max={limits.max}
-                  defaultValue={repo.dailyCap}
-                  className="w-24"
+                  defaultValue={tier === "free" ? limits.freeTierCap : repo.dailyCap}
+                  disabled={tier === "free"}
+                  className="w-24 disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 <span className="text-xs text-muted">
                   {tier === "byok"
                     ? `${limits.min}–${limits.max} reviews a day on your own keys.`
-                    : `Up to ${limits.max} once you add your own key. On the free tier Patchter allows ${limits.freeTierCap} a day and this setting is not applied.`}
+                    : `The free tier allows ${limits.freeTierCap} a day per installation on Patchter's hosted keys — this setting starts applying once you add your own key.`}
                 </span>
               </div>
             </label>
+            {tier === "free" ? (
+              <p className="mt-2 text-xs text-muted">
+                Effective cap today: {limits.freeTierCap} a day.{" "}
+                <Link href="/dashboard/settings" className="text-accent hover:underline">
+                  Add your own key to raise it
+                </Link>
+              </p>
+            ) : null}
           </div>
 
           {error ? (

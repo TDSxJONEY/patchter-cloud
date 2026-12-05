@@ -20,7 +20,7 @@ import {
 } from "@/lib/quota";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { SyncReposButton } from "../sync-repos-button";
 import { RepoListPane } from "./repo-list-pane";
 import { RepoRulesEditor } from "./repo-rules-editor";
@@ -98,7 +98,7 @@ export default async function RepositoriesPage({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Manage on GitHub <ArrowUpRight size={12} />
+                  Manage on GitHub
                 </a>
               </Button>
             </div>
@@ -168,7 +168,7 @@ function PageHeader({
           {manageHref ? (
             <Button variant="outline" size="sm" className="h-7 text-xs" asChild>
               <a href={manageHref} target="_blank" rel="noreferrer">
-                Manage on GitHub <ArrowUpRight size={12} />
+                Manage on GitHub
               </a>
             </Button>
           ) : null}

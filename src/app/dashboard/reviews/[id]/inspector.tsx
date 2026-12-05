@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
+
 /** Review Inspector: Rendered Output / Findings / Execution Trace / Download. */
 
 import { useState } from "react";
-import { Download, MessageSquareText, Workflow } from "lucide-react";
+import { Check, Circle, Download, MessageSquareText, SkipForward, Workflow, X } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { MermaidBlock } from "@/components/mermaid-block";
 import { Badge } from "@/components/ui/badge";
@@ -92,9 +94,15 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
           <h1 className="text-2xl font-bold">
             {review.repoFullName}#{review.prNumber}
           </h1>
-          <p className="mt-1 text-sm text-muted">
-            {review.prTitle} · head <code className="font-mono text-xs">{review.prHeadSha.slice(0, 10)}</code>
-          </p>
+          {/* split rather than middot-joined: "title · head sha" is a banned
+                meta string, and the sha is a value worth reading on its own line */}
+          <p className="mt-1 text-sm text-muted">{review.prTitle}</p>
+          {review.prHeadSha ? (
+            <p className="mt-0.5 text-xs text-muted">
+              Head commit{" "}
+              <code className="font-mono text-xs">{review.prHeadSha.slice(0, 10)}</code>
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-3">
           <StatusBadge status={review.status} />
@@ -137,6 +145,9 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
             </div>
           ) : null}
 
+          {/* The default tab must never be an empty card: a queued or failed run has
+              no summary, and landing on a blank panel is the one state with no
+              recovery path. Say what happened and where the answer lives. */}
           {review.summary ? (
             <section>
               <h2 className="text-sm font-semibold text-foreground">
@@ -144,12 +155,37 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
               </h2>
               <Markdown content={review.summary} className="mt-2" />
             </section>
-          ) : review.trigger === "comment" ? (
-            <div className="rounded-xl border border-border bg-surface p-5 text-sm">
+          ) : review.status === "queued" ? (
+            <div className="rounded-lg border border-border bg-surface p-5 text-sm">
               <p className="text-muted">
-                No reply text persisted for this run. The answer was posted to the PR
-                thread — open it there, or download `trace.json` from the Download JSON tab
-                for the run record.
+                This run is still queued — output appears here as soon as it finishes.
+              </p>
+              <p className="mt-2 text-xs text-muted">
+                Last activity is shown in the header above; the Execution Trace tab shows
+                what has been recorded so far.
+              </p>
+            </div>
+          ) : review.status === "failed" ? (
+            <div className="rounded-lg border border-border border-rose-500/30 bg-rose-500/5 p-5 text-sm">
+              <p className="text-muted">
+                This run stopped before producing a review. The reason is on the{" "}
+                <Link href={`/dashboard/reviews/${review.id}`} className="text-accent hover:underline">
+                  Execution Trace
+                </Link>{" "}
+                tab.
+              </p>
+            </div>
+          ) : review.trigger === "comment" ? (
+            /* rounded-lg, not rounded-xl: an inner block must step down from the
+               card it sits in, or the two radii collide visually */
+            <div className="rounded-lg border border-border bg-surface p-5 text-sm">
+              <p className="text-muted">
+                No reply text persisted for this run. The answer was posted to the PR thread
+                — open it there, or download{" "}
+                <code className="rounded bg-surface-raised px-1 py-0.5 font-mono text-xs text-muted">
+                  trace.json
+                </code>{" "}
+                from the Download JSON tab for the run record.
               </p>
               <a
                 href={`https://github.com/${review.repoFullName}/pull/${review.prNumber}`}
@@ -217,14 +253,20 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
               />
             </div>
           ) : (
+          /* table-fixed with explicit column widths: the Issue and Fix cells hold
+             engine output containing unbreakable URL tokens, so an auto-layout
+             table's min-content width pushed the whole grid past the card and
+             the Fix column fell off the edge entirely. Fixed widths plus
+             break-words make the table fit instead of relying on a scrollbar
+             that is nearly invisible on this surface. */
           <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-left text-sm">
+          <table className="w-full table-fixed text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted">
-                <th className="px-4 py-2">Severity</th>
-                <th className="px-4 py-2">File</th>
-                <th className="px-4 py-2">Line</th>
-                <th className="px-4 py-2">Category</th>
+                <th className="w-[92px] px-4 py-2">Severity</th>
+                <th className="w-[190px] px-4 py-2">File</th>
+                <th className="w-[52px] px-4 py-2">Line</th>
+                <th className="w-[104px] px-4 py-2">Category</th>
                 <th className="px-4 py-2">Issue</th>
                 <th className="px-4 py-2">Fix</th>
               </tr>
@@ -248,18 +290,20 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
                       <td className="px-4 py-2">
                         <SeverityBadge severity={finding.severity} />
                       </td>
-                      <td className="px-4 py-2 font-mono text-xs">{finding.file}</td>
+                      <td className="break-all px-4 py-2 font-mono text-xs">{finding.file}</td>
                       <td className="px-4 py-2 text-muted">{finding.line ?? "—"}</td>
-                      <td className="px-4 py-2 text-muted">{finding.category}</td>
-                      <td className="max-w-md px-4 py-2">
+                      <td className="break-words px-4 py-2 text-muted">{finding.category}</td>
+                      <td className="break-words px-4 py-2 [overflow-wrap:anywhere]">
                         {finding.message}
                         {finding.evidence ? (
-                          <div className="mt-1 font-mono text-xs text-muted">
+                          <div className="mt-1 break-all font-mono text-xs text-muted">
                             {finding.evidence}
                           </div>
                         ) : null}
                       </td>
-                      <td className="px-4 py-2 text-muted">{finding.suggested_fix}</td>
+                      <td className="break-words px-4 py-2 text-muted [overflow-wrap:anywhere]">
+                        {finding.suggested_fix}
+                      </td>
                     </tr>
                   ))
               )}
@@ -326,13 +370,15 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
                 return (
                   <div key={`${step.description}-${index}`} className="px-4 py-3 text-sm">
                     <span className="mr-2">
-                      {outcome?.status === "completed"
-                        ? "✅"
-                        : outcome?.status === "failed"
-                          ? "❌"
-                          : outcome
-                            ? "⏭️"
-                            : "•"}
+                      {outcome?.status === "completed" ? (
+                        <Check size={13} className="mr-2 inline text-emerald-400" />
+                      ) : outcome?.status === "failed" ? (
+                        <X size={13} className="mr-2 inline text-rose-400" />
+                      ) : outcome ? (
+                        <SkipForward size={13} className="mr-2 inline text-amber-400" />
+                      ) : (
+                        <Circle size={13} className="mr-2 inline text-muted" />
+                      )}
                     </span>
                     <code className="mr-2 rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-muted">
                       {step.tool}

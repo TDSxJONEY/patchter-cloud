@@ -6,7 +6,7 @@
  *  come from uncounted aggregates and the table discloses its own page size. */
 
 import Link from "next/link";
-import { ArrowRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { getReviewTotals, listReviews } from "@/lib/queries";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -161,8 +161,13 @@ export default async function ReviewsPage({
                   <TableHead>Status</TableHead>
                   <TableHead>Findings</TableHead>
                   <TableHead>Tokens</TableHead>
-                  <TableHead>Provider</TableHead>
-                  <TableHead>Last activity</TableHead>
+                  {/* Provider and Last activity drop below lg: at 900px the table's nine
+                    columns overflowed the card and three of them were clipped
+                    mid-word with no visible scrollbar, so the data was
+                    unreachable rather than merely scrolled. The run record on
+                    the detail page still carries both. */}
+                  <TableHead className="hidden lg:table-cell">Provider</TableHead>
+                  <TableHead className="hidden lg:table-cell">Last activity</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -188,14 +193,18 @@ export default async function ReviewsPage({
                     </TableCell>
                     <TableCell className="text-muted">{review.findingsCount}</TableCell>
                     <TableCell className="text-muted">{review.tokens.toLocaleString()}</TableCell>
-                    <TableCell className="text-muted">{providerLabel(review.provider)}</TableCell>
-                    <TableCell className="text-muted">{relativeTime(review)}</TableCell>
+                    <TableCell className="hidden text-muted lg:table-cell">
+                      {providerLabel(review.provider)}
+                    </TableCell>
+                    <TableCell className="hidden text-muted lg:table-cell">
+                      {relativeTime(review)}
+                    </TableCell>
                     <TableCell>
                       <Link
                         href={`/dashboard/reviews/${review.id}`}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                        className="text-xs font-medium text-accent hover:underline"
                       >
-                        Inspect <ArrowRight size={11} />
+                        Inspect
                       </Link>
                     </TableCell>
                   </TableRow>
