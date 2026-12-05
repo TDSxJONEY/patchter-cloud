@@ -67,7 +67,10 @@ export function FirstReviewCard({ repoFullName }: { repoFullName: string | null 
 
   return (
     <Card className="border-accent/40 bg-accent/5">
-      <CardContent className="px-5 py-4">
+      {/* no py-4: Card already applies py-6, and doubling it put the banner's
+          first line 40px below its top edge while every other card header on
+          the screen insets 24px — the same rhythm break the KPI row had */}
+      <CardContent className="px-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             {/* text-base while every other card title is text-sm: this banner is the
