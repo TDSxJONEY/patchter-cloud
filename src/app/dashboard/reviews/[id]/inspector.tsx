@@ -272,10 +272,14 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
           <table className="w-full table-fixed text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted">
+                {/* 120px, not 84: "correctness" is the shortest real value and 84px of
+                  fixed width left 52px of content space, which shattered it
+                  mid-word at every viewport. Issue and Fix auto-size and have
+                  the room to give. */}
                 <th className="w-[80px] px-4 py-2">Severity</th>
                 <th className="w-[140px] px-4 py-2">File</th>
                 <th className="w-[40px] px-4 py-2">Line</th>
-                <th className="w-[84px] px-4 py-2">Category</th>
+                <th className="w-[120px] px-4 py-2">Category</th>
                 <th className="px-4 py-2">Issue</th>
                 <th className="px-4 py-2">Fix</th>
               </tr>

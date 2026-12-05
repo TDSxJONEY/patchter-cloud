@@ -85,7 +85,7 @@ export function RepoRulesEditor({
         </a>
       </CardHeader>
 
-      <CardContent className="space-y-6 px-5">
+      <CardContent className="space-y-4 px-5">
         {/* Active / Paused — reversible by design: the caption says what happens
             next, and the switch is the same control on both branches */}
         <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background px-4 py-3">
@@ -159,7 +159,7 @@ export function RepoRulesEditor({
             <textarea
               name="customInstructions"
               defaultValue={repo.customInstructions ?? ""}
-              rows={4}
+              rows={3}
               placeholder="e.g. flag any new print() statements; tests required for all new public functions"
               className="mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
             />
@@ -208,9 +208,11 @@ export function RepoRulesEditor({
             </Alert>
           ) : null}
 
-          {/* Save is in the page's main flow and never behind a drawer, so it
-              cannot be clipped on a half-screen */}
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+          {/* Sticky below lg: the stacked editor is taller than a half-screen, and the
+              primary action fell ~25px past the fold — the exact failure the
+              split pane was built to fix. At lg and above it is a normal block
+              inside the page flow. */}
+          <div className="sticky bottom-0 z-10 -mx-5 -mb-5 mt-2 flex flex-wrap items-center gap-3 rounded-b-xl border-t border-border bg-card/95 px-5 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 lg:static lg:mx-0 lg:mb-0 lg:mt-0 lg:rounded-none lg:border-t-0 lg:bg-transparent lg:px-0 lg:py-0">
             <Button type="submit" disabled={pending}>
               {pending ? (
                 <>
