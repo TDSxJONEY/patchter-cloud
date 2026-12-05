@@ -4,6 +4,7 @@
  *  hardcoded "Live demo" link are gone: every control here is data-driven. */
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { ChevronsUpDown, LogOut, Plus, UserRound } from "lucide-react";
 import { auth, signOut } from "@/lib/auth";
@@ -52,6 +53,10 @@ export default async function DashboardLayout({
     select: { id: true, appInstallationId: true, accountLogin: true, suspended: true },
     orderBy: { accountLogin: "asc" },
   });
+  // Zero installations is the one state the workspace cannot render usefully:
+  // every panel would be an empty state. Route to onboarding, which asks for
+  // the single thing that fixes it, rather than showing a workspace of voids.
+  if (installations.length === 0) redirect("/onboarding");
   const keyStatuses = await Promise.all(
     installations.map((installation) => installationKeyStatus(installation.id)),
   );
