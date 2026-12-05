@@ -1,0 +1,221 @@
+"use client";
+
+/** Inline rule editor for the selected repository.
+ *
+ *  Replaces the slide-over Sheet: on a half-screen a Sheet clips its own Save
+ *  button, so the rules could be edited but not committed. Everything here is
+ *  in the page's main flow, always visible.
+ *
+ *  The switch is server-driven (`checked={repo.enabled}` with the toggle
+ *  revalidating the page) rather than local state, so it cannot drift from the
+ *  database — an optimistic local flip that a failed write never corrects is
+ *  how a UI ends up lying about which repos are watched. */
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { ArrowUpRight, RotateCw, Save } from "lucide-react";
+import { toggleRepoEnabled, updateRepoRules } from "@/lib/actions";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { CommandChip } from "@/components/command-chip";
+
+export type RepoRuleValues = {
+  id: string;
+  fullName: string;
+  enabled: boolean;
+  dailyCap: number;
+  strictness: string;
+  ignorePaths: string[];
+  customInstructions: string | null;
+};
+
+const STRICTNESS_OPTIONS = [
+  { value: "relaxed", label: "Relaxed — bugs & security only" },
+  { value: "balanced", label: "Balanced — + maintainability" },
+  { value: "strict", label: "Strict — + style & docs" },
+] as const;
+
+/** The cap bounds are passed in rather than imported from `@/lib/quota`:
+ *  that module reaches `./db` → Prisma + the Neon adapter, and importing it
+ *  from a client component drags the whole server data layer into the browser
+ *  bundle. The server page owns the numbers and hands them down. */
+export type RepoCapLimits = {
+  min: number;
+  max: number;
+  freeTierCap: number;
+};
+
+export function RepoRulesEditor({
+  repo,
+  tier,
+  limits,
+}: {
+  repo: RepoRuleValues;
+  tier: "free" | "byok";
+  limits: RepoCapLimits;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  // Same pattern as KeyCard and SyncReposButton: a server action invoked from a
+  // client component, with local pending/error state. A save that THROWS must
+  // say so — a silent failure is the one state where the user believes the rules
+  // changed and they did not.
+  return (
+    <Card>
+      <CardHeader className="flex flex-wrap items-start justify-between gap-4 px-5 space-y-0">
+        <div className="min-w-0">
+          <CardTitle className="truncate text-sm">{repo.fullName}</CardTitle>
+          <p className="mt-0.5 text-xs text-muted">
+            {repo.enabled ? "Reviews run on new pull requests." : "Reviews are paused."}
+          </p>
+        </div>
+        <a
+          href={`https://github.com/${repo.fullName}/pulls`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline"
+        >
+          Open pull requests <ArrowUpRight size={11} />
+        </a>
+      </CardHeader>
+
+      <CardContent className="space-y-6 px-5">
+        {/* Active / Paused — reversible by design: the caption says what happens
+            next, and the switch is the same control on both branches */}
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">{repo.enabled ? "Active" : "Paused"}</p>
+            <p className="mt-0.5 text-xs text-muted">
+              {repo.enabled
+                ? "Patchter reviews every new pull request in this repository."
+                : "No automatic reviews. An explicit @patchter review still runs."}
+            </p>
+          </div>
+          <Switch
+            checked={repo.enabled}
+            onCheckedChange={(next) => toggleRepoEnabled(repo.id, next)}
+            aria-label={repo.enabled ? "Pause reviews" : "Resume reviews"}
+          />
+        </div>
+
+        <form
+          className="space-y-5"
+          action={async (formData) => {
+            setPending(true);
+            setError(null);
+            try {
+              await updateRepoRules(formData);
+              setSaved(true);
+              toast.success("Rules saved");
+            } catch (saveError) {
+              setError(String(saveError).slice(0, 200));
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <input type="hidden" name="repoId" value={repo.id} />
+
+          <label className="block text-sm">
+            <span className="text-muted">Strictness</span>
+            <select
+              name="strictness"
+              defaultValue={repo.strictness}
+              className="mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+            >
+              {STRICTNESS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block text-sm">
+            <span className="text-muted">Ignore paths (comma-separated globs)</span>
+            <Input
+              name="ignorePaths"
+              defaultValue={repo.ignorePaths.join(", ")}
+              placeholder="docs/**, *.md, fixtures/**"
+              className="mt-1.5 font-mono text-xs"
+            />
+          </label>
+
+          <label className="block text-sm">
+            <span className="text-muted">Custom instructions (planner prompt)</span>
+            <textarea
+              name="customInstructions"
+              defaultValue={repo.customInstructions ?? ""}
+              rows={4}
+              placeholder="e.g. flag any new print() statements; tests required for all new public functions"
+              className="mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+            />
+          </label>
+
+          <div>
+            <label className="block text-sm" htmlFor={`cap-${repo.id}`}>
+              <span className="text-muted">Daily review cap</span>
+              <div className="mt-1.5 flex items-center gap-3">
+                <Input
+                  id={`cap-${repo.id}`}
+                  name="dailyCap"
+                  type="number"
+                  min={limits.min}
+                  max={limits.max}
+                  defaultValue={repo.dailyCap}
+                  className="w-24"
+                />
+                <span className="text-xs text-muted">
+                  {tier === "byok"
+                    ? `${limits.min}–${limits.max} reviews a day on your own keys.`
+                    : `Up to ${limits.max} once you add your own key. On the free tier Patchter allows ${limits.freeTierCap} a day and this setting is not applied.`}
+                </span>
+              </div>
+            </label>
+          </div>
+
+          {error ? (
+            <Alert variant="destructive">
+              <AlertTitle>Could not save</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {/* Save is in the page's main flow and never behind a drawer, so it
+              cannot be clipped on a half-screen */}
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+            <Button type="submit" disabled={pending}>
+              {pending ? (
+                <>
+                  <RotateCw size={13} className="animate-spin" /> Saving…
+                </>
+              ) : (
+                <>
+                  <Save size={13} /> Save rules
+                </>
+              )}
+            </Button>
+            {saved ? (
+              <span role="status" className="text-xs text-emerald-400">
+                Rules saved
+              </span>
+            ) : null}
+          </div>
+        </form>
+
+        <div className="border-t border-border pt-4">
+          <p className="text-xs text-muted">Try a command on any pull request</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <CommandChip command="@patchter diagram" />
+            <CommandChip command="@patchter review" />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

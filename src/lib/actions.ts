@@ -9,7 +9,10 @@ import type { SyncResult } from "./github-sync";
 
 export async function toggleRepoEnabled(repoId: string, enabled: boolean): Promise<void> {
   await prisma.repo.update({ where: { id: repoId }, data: { enabled } });
+  // Both surfaces read repo state: the Overview's "Active repos" KPI and the
+  // Repositories split pane. Revalidating only one leaves the other stale.
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/repositories");
 }
 
 const VALID_STRICTNESS = ["relaxed", "balanced", "strict"] as const;
@@ -27,6 +30,7 @@ export async function syncReposAction(
   const { syncInstallationRepos } = await import("./github-sync");
   const result = await syncInstallationRepos(installationId);
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/repositories");
   return result;
 }
 
@@ -58,7 +62,9 @@ export async function updateRepoRules(formData: FormData): Promise<void> {
       dailyCap,
     },
   });
+  // rules are rendered from the Repositories page, so that path must refresh
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/repositories");
 }
 
 export type KeyActionResult = { ok: boolean; message: string };
