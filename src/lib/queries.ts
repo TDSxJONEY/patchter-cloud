@@ -129,6 +129,12 @@ export async function getDashboardCounts() {
   };
 }
 
+/** How many failed/blocked jobs exist in total? listRecentFailures caps the
+ *  list, so the Overview needs the full count to disclose that cap honestly. */
+export async function countRecentFailures(): Promise<number> {
+  return prisma.job.count({ where: { status: "failed" } });
+}
+
 /** Blocked/failed jobs with their reasons — the failure-surfacing feed.
  * Each row is enriched with its review id (Review.jobId is an optional unique
  * back-pointer) so the dashboard can link straight to the failed run's detail

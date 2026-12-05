@@ -15,6 +15,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import {
+  countRecentFailures,
   getDashboardCounts,
   listInstallationsWithRepos,
   listRecentFailures,
@@ -41,11 +42,12 @@ function relativeTime(date: Date | null): string {
 }
 
 export default async function DashboardPage() {
-  const [counts, installations, recentReviews, failures] = await Promise.all([
+  const [counts, installations, recentReviews, failures, totalFailures] = await Promise.all([
     getDashboardCounts(),
     listInstallationsWithRepos(),
     listReviews(8),
     listRecentFailures(6),
+    countRecentFailures(),
   ]);
 
   const { todayReviews, effectiveCap, tier } = counts.quota;
@@ -98,7 +100,7 @@ export default async function DashboardPage() {
             />
             {tier === "free" ? (
               <p className="mt-2 text-xs text-muted">
-                Free tier: 10 reviews per installation daily, resets at 00:00 UTC.{" "}
+                Free tier: {effectiveCap} reviews per installation daily, resets at 00:00 UTC.{" "}
                 <Link href="/dashboard/settings" className="text-accent hover:underline">
                   Add your own key for higher limits
                 </Link>
@@ -152,25 +154,35 @@ export default async function DashboardPage() {
                   ? "Open a pull request on a watched repository, or comment a @patchter command in any PR thread — Patchter answers in the same thread."
                   : "Open a pull request on a watched repository and Patchter reviews it automatically — or comment a @patchter command in any PR thread."}
               </p>
-              {/* accent budget: while the first-review banner is showing it owns
-                  every chip and CTA, so this state stays text-only rather than
-                  repeating the same three commands a second time on screen */}
-              {firstRun ? null : (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {firstRepo ? (
-                    <a
-                      href={`https://github.com/${firstRepo.fullName}/pulls`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sm font-medium text-accent hover:underline"
-                    >
-                      Open pull requests for {firstRepo.fullName}
-                    </a>
-                  ) : null}
-                  <CommandChip command="@patchter review" />
-                  <CommandChip command="@patchter ask" />
-                </div>
-              )}
+              {/* The repo link is demoted to a plain text link (not an accent
+                  CTA) so it always survives the banner's dismissal without
+                  competing with the banner's filled button for accent. The
+                  command chips stay in the PR-commands panel and appear here
+                  only when no banner is showing, so the three commands never
+                  render twice on one screen. */}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {firstRepo ? (
+                  <a
+                    href={`https://github.com/${firstRepo.fullName}/pulls`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(
+                      "text-sm underline underline-offset-4",
+                      firstRun
+                        ? "text-muted hover:text-foreground"
+                        : "font-medium text-foreground hover:text-accent",
+                    )}
+                  >
+                    Open pull requests for {firstRepo.fullName}
+                  </a>
+                ) : null}
+                {firstRun ? null : (
+                  <>
+                    <CommandChip command="@patchter review" />
+                    <CommandChip command="@patchter ask" />
+                  </>
+                )}
+              </div>
             </CardContent>
           ) : (
             <ul className="divide-y divide-border">
@@ -211,6 +223,14 @@ export default async function DashboardPage() {
               ))}
             </ul>
           )}
+          {/* listReviews caps at 8 rows; without this a busy account would
+              silently hide runs behind a card that looks complete */}
+          {recentReviews.length > 0 && counts.reviews > recentReviews.length ? (
+            <p className="px-5 pb-3 text-xs text-muted">
+              Showing the {recentReviews.length} most recent of{" "}
+              {counts.reviews.toLocaleString()} runs.
+            </p>
+          ) : null}
         </Card>
 
         {/* Right: what to fix, plus the commands that cause it. */}
@@ -260,12 +280,11 @@ export default async function DashboardPage() {
                 ))}
               </ul>
             )}
-            {/* listReviews caps at 8 rows; without this a busy account would
-                silently hide runs behind a card that looks complete */}
-            {recentReviews.length > 0 && counts.reviews > recentReviews.length ? (
+            {/* symmetric disclosure for this card's own cap at 6 */}
+            {failures.length > 0 && totalFailures > failures.length ? (
               <p className="px-5 pb-3 text-xs text-muted">
-                Showing the {recentReviews.length} most recent of {counts.reviews.toLocaleString()}{" "}
-                runs.
+                Showing the {failures.length} most recent of {totalFailures.toLocaleString()}{" "}
+                blocked runs.
               </p>
             ) : null}
           </Card>
