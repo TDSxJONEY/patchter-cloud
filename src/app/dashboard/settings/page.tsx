@@ -93,7 +93,13 @@ export default async function SettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-sm">Daily caps</CardTitle>
-          <p className="mt-0.5 text-xs text-muted">Per-repo attempt caps (edit in Overview rules)</p>
+          {/* Honest pointer: the rules editor lives on /dashboard/repositories, which
+              does not ship in this milestone — naming an affordance that isn't
+              there sends users hunting for a control that cannot be found. */}
+            <p className="mt-0.5 text-xs text-muted">
+              Per-repo caps, shown read-only. Editing arrives with Repositories in the next
+              update.
+            </p>
         </CardHeader>
         <div className="divide-y divide-border">
           {installations.flatMap((installation) =>

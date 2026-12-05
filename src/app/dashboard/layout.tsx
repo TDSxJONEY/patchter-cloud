@@ -191,10 +191,13 @@ export default async function DashboardLayout({
                     Paste a command in any pull-request thread on a watched repository.
                   </p>
                   <DropdownMenuSeparator />
+                  {/* "Account" misnamed this destination: it opens Keys &
+                      quotas, not the user's profile — the one word guaranteed to
+                      send a user somewhere else. It now names where it goes. */}
                   <DropdownMenuItem asChild>
                     <Link href="/dashboard/settings" className="flex items-center gap-2">
                       <UserRound className="size-4" />
-                      Account
+                      Keys & quotas
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />

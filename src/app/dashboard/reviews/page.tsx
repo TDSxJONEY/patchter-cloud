@@ -138,7 +138,10 @@ export default async function ReviewsPage({
                 <TableHead>Findings</TableHead>
                 <TableHead>Tokens</TableHead>
                 <TableHead>Provider</TableHead>
-                <TableHead>Finished</TableHead>
+                {/* not "Finished": an unfinished run has no finishedAt, and
+                    labelling its createdAt fallback "Finished" made a Queued row
+                    read "Finished 1d ago" — the row contradicting its own badge */}
+                <TableHead>Last activity</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>

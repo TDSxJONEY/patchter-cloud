@@ -21,7 +21,12 @@ export default async function ReviewDetailPage({
     mode: review.mode,
     summary: review.summary,
     question: review.job?.question ?? null,
-    error: review.error,
+    // The Overview's blocked feed shows the Job's reason (dispatchOrBlock and
+    // the sweeper both write it there), so a row that links here must find the
+    // same reason on this screen — otherwise the user is told why a run died
+    // on one page and sent to another that cannot say it. Review.error wins
+    // when both exist: it is the run's own outcome, Job.error the gate's.
+    error: review.error ?? review.job?.error ?? null,
     provider: review.provider,
     llmCalls: review.llmCalls,
     tokens: review.tokens,
