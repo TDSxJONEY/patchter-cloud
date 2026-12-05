@@ -147,10 +147,12 @@ export default async function DashboardPage() {
             </Link>
           </CardHeader>
           {recentReviews.length === 0 ? (
-            /* vertically centered like the PR-commands card: a stretched card
-               with top-aligned short copy left ~250px of dead surface, and the
-               three cards in this column read as three different treatments */
-            <CardContent className="flex flex-1 items-center px-5 py-5">
+            /* centered, not top-aligned: the grid stretches this card to the
+               right column's height, and top-aligned short copy pooled ~185px
+               of dead card below it — enough that in the first-run state the
+               card's bottom border fell past the fold. Centering splits the
+               slack above and below so the visible card is never empty. */
+            <CardContent className="flex flex-1 flex-col justify-center px-5 py-5">
               <div className="w-full">
               <p className="text-sm">No runs yet.</p>
               <p className="mt-1 text-sm text-muted">
