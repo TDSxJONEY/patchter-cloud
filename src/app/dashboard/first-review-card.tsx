@@ -70,7 +70,10 @@ export function FirstReviewCard({ repoFullName }: { repoFullName: string | null 
       <CardContent className="px-5 py-4">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold">Trigger your first review</h2>
+            {/* text-base while every other card title is text-sm: this banner is the
+                screen's one memorably accented element, so it must also lead
+                typographically rather than leaning on the tint alone */}
+            <h2 className="text-base font-semibold">Trigger your first review</h2>
             <p className="mt-1 text-sm text-muted">
               {repoFullName ? (
                 <>

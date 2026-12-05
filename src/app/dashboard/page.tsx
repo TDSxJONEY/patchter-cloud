@@ -90,12 +90,12 @@ export default async function DashboardPage() {
               value={quotaPct}
               className={cn(
                 "mt-3",
-                // the registry track is bg-primary/20, which over the card
-                // surface is ~1.3:1 — the whole quota scale nearly vanishes at
-                // 0 of 10, so the track is bumped up alongside the fill
+                // /45, not /30: the critic measured the /30 track at 1.54:1
+                // against the card, so at 0 of 10 the scale reads as a smudge
+                // rather than a defined empty track
                 quotaWarn
-                  ? "bg-rose-500/30 [&_[data-slot=progress-indicator]]:bg-rose-500"
-                  : "bg-accent/30",
+                  ? "bg-rose-500/45 [&_[data-slot=progress-indicator]]:bg-rose-500"
+                  : "bg-accent/45",
               )}
             />
             {tier === "free" ? (
@@ -147,7 +147,11 @@ export default async function DashboardPage() {
             </Link>
           </CardHeader>
           {recentReviews.length === 0 ? (
-            <CardContent className="px-5 py-5">
+            /* vertically centered like the PR-commands card: a stretched card
+               with top-aligned short copy left ~250px of dead surface, and the
+               three cards in this column read as three different treatments */
+            <CardContent className="flex flex-1 items-center px-5 py-5">
+              <div className="w-full">
               <p className="text-sm">No runs yet.</p>
               <p className="mt-1 text-sm text-muted">
                 {firstRun
@@ -182,6 +186,7 @@ export default async function DashboardPage() {
                     <CommandChip command="@patchter ask" />
                   </>
                 )}
+              </div>
               </div>
             </CardContent>
           ) : (
@@ -240,7 +245,9 @@ export default async function DashboardPage() {
               <CardTitle className="text-sm">Blocked & failed runs</CardTitle>
             </CardHeader>
             {failures.length === 0 ? (
-              <CardContent className="px-5 py-4">
+              /* centered like its two sibling cards, so the three cards in this
+                 row share one vertical rule instead of each inventing its own */
+              <CardContent className="flex flex-1 items-center px-5 py-4">
                 <p className="text-sm text-muted">
                   Nothing blocked right now. When a run is stopped before it can spend tokens
                   — because the repository is paused, the daily cap is reached, or no key is
