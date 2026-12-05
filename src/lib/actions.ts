@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "./db";
 import { removeInstallationKey } from "./byok";
+import { BYOK_DAILY_CAP_CEILING, MIN_DAILY_CAP } from "./quota";
 import type { SyncResult } from "./github-sync";
 
 export async function toggleRepoEnabled(repoId: string, enabled: boolean): Promise<void> {
@@ -37,7 +38,14 @@ export async function updateRepoRules(formData: FormData): Promise<void> {
     .map((part) => part.trim())
     .filter(Boolean);
   const customInstructions = String(formData.get("customInstructions") ?? "").trim();
-  const dailyCap = Math.max(1, Math.min(500, Number(formData.get("dailyCap") ?? 50) || 50));
+  // BYOK range only: the free hosted tier ignores this number entirely (flat
+  // 10/day), so allowing 1..500 let users configure a cap the engine would
+  // never honour — a lie in the UI. 10 is the free-tier ceiling (a BYOK install
+  // can never be set below what free tier grants) and 100 the BYOK ceiling.
+  const dailyCap = Math.max(
+    MIN_DAILY_CAP,
+    Math.min(BYOK_DAILY_CAP_CEILING, Number(formData.get("dailyCap") ?? 50) || 50),
+  );
   if (!repoId) return;
   await prisma.repo.update({
     where: { id: repoId },
