@@ -263,10 +263,10 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
           <table className="w-full table-fixed text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted">
-                <th className="w-[92px] px-4 py-2">Severity</th>
-                <th className="w-[190px] px-4 py-2">File</th>
-                <th className="w-[52px] px-4 py-2">Line</th>
-                <th className="w-[104px] px-4 py-2">Category</th>
+                <th className="w-[80px] px-4 py-2">Severity</th>
+                <th className="w-[140px] px-4 py-2">File</th>
+                <th className="w-[40px] px-4 py-2">Line</th>
+                <th className="w-[84px] px-4 py-2">Category</th>
                 <th className="px-4 py-2">Issue</th>
                 <th className="px-4 py-2">Fix</th>
               </tr>
@@ -293,7 +293,11 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
                       <td className="break-all px-4 py-2 font-mono text-xs">{finding.file}</td>
                       <td className="px-4 py-2 text-muted">{finding.line ?? "—"}</td>
                       <td className="break-words px-4 py-2 text-muted">{finding.category}</td>
-                      <td className="break-words px-4 py-2 [overflow-wrap:anywhere]">
+                      {/* break-words, not overflow-wrap:anywhere — the latter shatters ordinary
+                          prose into one fragment per line once the column is
+                          narrow. Anywhere is reserved for the evidence block's
+                          unbreakable URL tokens, where it is the only option. */}
+                      <td className="break-words px-4 py-2">
                         {finding.message}
                         {finding.evidence ? (
                           <div className="mt-1 break-all font-mono text-xs text-muted">
@@ -301,7 +305,7 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
                           </div>
                         ) : null}
                       </td>
-                      <td className="break-words px-4 py-2 text-muted [overflow-wrap:anywhere]">
+                      <td className="break-words px-4 py-2 text-muted">
                         {finding.suggested_fix}
                       </td>
                     </tr>
