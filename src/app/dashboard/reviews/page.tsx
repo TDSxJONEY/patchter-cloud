@@ -1,18 +1,26 @@
-/** Run History: filterable by trigger (PR vs @patchter) and status. */
+/** Run History: searchable and filterable by run type, with honest totals.
+ *
+ *  The stat strip used to sum a capped `listReviews(100)` slice, so past 100
+ *  runs the numbers understated the truth with nothing on screen saying so —
+ *  the same defect class the Overview's cards were fixed for in M2. Totals now
+ *  come from uncounted aggregates and the table discloses its own page size. */
+
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { listReviews } from "@/lib/queries";
+import { ArrowRight, Search } from "lucide-react";
+import { getReviewTotals, listReviews } from "@/lib/queries";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { providerLabel, runTypeLabel } from "@/lib/trigger-label";
+import { REVIEW_FILTERS, providerLabel, runTypeLabel } from "@/lib/trigger-label";
 import { cn } from "@/lib/utils";
 
-/** Relative time for the Finished column. An unfinished run has no finishedAt,
- *  so it falls back to createdAt — otherwise the two queued runs render "—"
- *  here while the Overview shows them as "1d ago", which is the same row on two
- *  screens disagreeing about when a run happened. */
+const PAGE_SIZE = 100;
+
+/** Relative time for the Last activity column. An unfinished run has no
+ *  finishedAt, so it falls back to createdAt — otherwise the two queued runs
+ *  render "—" here while the Overview shows them as "1d ago", which is the same
+ *  row on two screens disagreeing about when a run happened. */
 function relativeTime(review: { finishedAt: Date | null; createdAt: Date }): string {
   const date = review.finishedAt ?? review.createdAt;
   // floor, not round: Math.round ages a 90-second-old run to "2m ago"
@@ -30,26 +38,15 @@ const rowLabel = (review: { trigger: string; mode: string }) =>
 export default async function ReviewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; trigger?: string }>;
+  // Next 16: searchParams is a Promise — awaiting it is required
+  searchParams: Promise<{ q?: string; trigger?: string; mode?: string; status?: string }>;
 }) {
-  const { status, trigger } = await searchParams;
-  const reviews = await listReviews(100);
-  const filtered = reviews.filter(
-    (review) =>
-      (!status || review.status === status) &&
-      (!trigger ||
-        (trigger === "pr" ? review.trigger === "pr" : review.trigger === "comment")),
-  );
+  const { q, trigger, mode, status } = await searchParams;
+  const [reviews, totals] = await Promise.all([listReviews(PAGE_SIZE, { q, trigger, mode }), getReviewTotals()]);
 
-  const counts = reviews.reduce<Record<string, number>>((acc, review) => {
-    acc[review.status] = (acc[review.status] ?? 0) + 1;
-    return acc;
-  }, {});
-
-  const totalFindings = reviews.reduce((sum, review) => sum + review.findingsCount, 0);
-  const totalTokens = reviews.reduce((sum, review) => sum + review.tokens, 0);
-  const prRuns = reviews.filter((review) => review.trigger === "pr").length;
-  const commandRuns = reviews.length - prRuns;
+  // status filtering stays client of the slice: it narrows an already-loaded
+  // page, so it costs nothing and cannot desync from the row count.
+  const visible = status ? reviews.filter((review) => review.status === status) : reviews;
 
   const filterLink = (params: Record<string, string | undefined>) => {
     const query = new URLSearchParams();
@@ -60,6 +57,9 @@ export default async function ReviewsPage({
     return qs ? `/dashboard/reviews?${qs}` : "/dashboard/reviews";
   };
 
+  const isFiltered = Boolean(q || trigger || mode || status);
+  const truncated = (totals.totalRuns ?? 0) > PAGE_SIZE;
+
   return (
     <div className="space-y-6">
       <div>
@@ -69,129 +69,163 @@ export default async function ReviewsPage({
         </p>
       </div>
 
-      {/* compact stat strip */}
+      {/* stat strip — aggregated over ALL rows, never the page slice */}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Total findings caught" value={totalFindings.toLocaleString()} />
-        <Stat label="Total tokens" value={totalTokens.toLocaleString()} />
-        <Stat label="Command split" value={`${prRuns} PR · ${commandRuns} @patchter`} />
+        <Stat label="Total runs" value={totals.totalRuns.toLocaleString()} />
+        <Stat label="Runs with findings" value={totals.totalFindings.toLocaleString()} />
+        <Stat
+          label="Tokens"
+          value={totals.totalTokens.toLocaleString()}
+          sub="all LLM calls, all time"
+        />
       </div>
 
-      {/* filters */}
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-muted">trigger:</span>
-        {[
-          ["", "all"],
-          ["pr", "PR review"],
-          ["comment", "@patchter commands"],
-        ].map(([value, label]) => (
-          <Link
-            key={value || "all"}
-            href={filterLink({ status, trigger: value || undefined })}
-            className={cn(
-              "rounded-full px-2.5 py-1 ring-1 ring-inset transition-colors",
-              (trigger ?? "") === value
-                ? "bg-foreground text-background ring-foreground"
-                : "text-muted ring-border hover:bg-surface-raised",
-            )}
-          >
-            {label}
-          </Link>
-        ))}
-        <span className="ml-2 text-muted">status:</span>
-        {["success", "partial", "failed", "queued", "running"].map((value) => (
-          <Link
-            key={value}
-            href={filterLink({ trigger, status: value })}
-            className={cn(
-              "rounded-full px-2.5 py-1 ring-1 ring-inset transition-colors",
-              status === value
-                ? "bg-foreground text-background ring-foreground"
-                : "text-muted ring-border hover:bg-surface-raised",
-            )}
-          >
-            {value} {counts[value] ?? 0}
-          </Link>
-        ))}
+      {/* search + the four mapped filter pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <form action="/dashboard/reviews" className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search
+            size={13}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
+          <input
+            name="q"
+            defaultValue={q ?? ""}
+            placeholder="Search repository or PR title"
+            aria-label="Search runs by repository or PR title"
+            className="h-8 w-full rounded-lg border border-input bg-background pl-7 pr-2 text-xs"
+          />
+          {/* keep the active pill applied when searching */}
+          {trigger ? <input type="hidden" name="trigger" value={trigger} /> : null}
+          {mode ? <input type="hidden" name="mode" value={mode} /> : null}
+        </form>
+
+        {REVIEW_FILTERS.map((filter) => {
+          const active =
+            (filter.params.trigger ?? undefined) === trigger &&
+            (filter.params.mode ?? undefined) === mode;
+          return (
+            <Link
+              key={filter.label}
+              href={filterLink({ q, trigger: filter.params.trigger, mode: filter.params.mode })}
+              className={cn(
+                "rounded-full px-2.5 py-1 text-xs ring-1 ring-inset transition-colors",
+                active
+                  ? "bg-foreground text-background ring-foreground"
+                  : "text-muted ring-border hover:bg-surface-raised",
+              )}
+            >
+              {filter.label}
+            </Link>
+          );
+        })}
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-row items-center justify-between gap-4 px-5 space-y-0">
           <CardTitle className="text-sm">Every run</CardTitle>
+          {truncated ? (
+            <span className="text-xs text-muted">
+              newest {PAGE_SIZE.toLocaleString()} of {totals.totalRuns.toLocaleString()}
+            </span>
+          ) : null}
         </CardHeader>
-        {filtered.length === 0 ? (
-          <CardContent>
-            <p className="py-8 text-center text-sm text-muted">
-              No runs match this filter.{" "}
-              <Link href="/dashboard/reviews" className="text-accent hover:underline">
-                Clear filters
-              </Link>
-            </p>
+        {visible.length === 0 ? (
+          <CardContent className="px-5 py-5">
+            {isFiltered ? (
+              <p className="text-sm">
+                No runs match this filter.{" "}
+                <Link href="/dashboard/reviews" className="text-accent hover:underline">
+                  Clear filters
+                </Link>
+              </p>
+            ) : (
+              <>
+                <p className="text-sm">No reviews yet.</p>
+                <p className="mt-1 text-sm text-muted">
+                  Open a pull request on a watched repository, or comment{" "}
+                  <span className="font-medium text-foreground">@patchter review</span> in any PR
+                  thread — Patchter answers in the same thread.
+                </p>
+              </>
+            )}
           </CardContent>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Repository</TableHead>
-                <TableHead>PR</TableHead>
-                <TableHead>Trigger</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Findings</TableHead>
-                <TableHead>Tokens</TableHead>
-                <TableHead>Provider</TableHead>
-                {/* not "Finished": an unfinished run has no finishedAt, and
-                    labelling its createdAt fallback "Finished" made a Queued row
-                    read "Finished 1d ago" — the row contradicting its own badge */}
-                <TableHead>Last activity</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((review) => (
-                <TableRow key={review.id}>
-                  <TableCell>{review.repoFullName}</TableCell>
-                  <TableCell>
-                    <Link
-                      href={`/dashboard/reviews/${review.id}`}
-                      className="text-accent hover:underline"
-                    >
-                      #{review.prNumber}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={review.trigger === "comment" ? "default" : "outline"}>{rowLabel(review)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={review.status} />
-                  </TableCell>
-                  <TableCell className="text-muted">{review.findingsCount}</TableCell>
-                  <TableCell className="text-muted">{review.tokens.toLocaleString()}</TableCell>
-                  <TableCell className="text-muted">{providerLabel(review.provider)}</TableCell>
-                  <TableCell className="text-muted">{relativeTime(review)}</TableCell>
-                  <TableCell>
-                    <Link
-                      href={`/dashboard/reviews/${review.id}`}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
-                    >
-                      Inspect <ArrowRight size={11} />
-                    </Link>
-                  </TableCell>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Repository</TableHead>
+                  <TableHead>PR</TableHead>
+                  <TableHead>Trigger</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Findings</TableHead>
+                  <TableHead>Tokens</TableHead>
+                  <TableHead>Provider</TableHead>
+                  <TableHead>Last activity</TableHead>
+                  <TableHead />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {visible.map((review) => (
+                  <TableRow key={review.id}>
+                    <TableCell className="max-w-[220px] truncate">{review.repoFullName}</TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/dashboard/reviews/${review.id}`}
+                        className="text-accent hover:underline"
+                      >
+                        #{review.prNumber}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={review.trigger === "comment" ? "default" : "outline"}>
+                        {rowLabel(review)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={review.status} />
+                    </TableCell>
+                    <TableCell className="text-muted">{review.findingsCount}</TableCell>
+                    <TableCell className="text-muted">{review.tokens.toLocaleString()}</TableCell>
+                    <TableCell className="text-muted">{providerLabel(review.provider)}</TableCell>
+                    <TableCell className="text-muted">{relativeTime(review)}</TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/dashboard/reviews/${review.id}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                      >
+                        Inspect <ArrowRight size={11} />
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </Card>
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({
+  label,
+  value,
+  sub,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+}) {
   return (
     <Card>
-      <CardContent className="px-5 py-3.5">
-        <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
-        <p className="mt-1 text-xl font-bold tabular-nums">{value}</p>
+      <CardContent className="flex flex-1 flex-col justify-between px-5">
+        <div>
+          <p className="text-sm text-muted">{label}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums">{value}</p>
+        </div>
+        {sub ? <p className="mt-0.5 text-xs text-muted">{sub}</p> : null}
       </CardContent>
     </Card>
   );

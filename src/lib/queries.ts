@@ -2,6 +2,7 @@
 
 import { prisma } from "./db";
 import { DEFAULT_DAILY_CAP, effectiveDailyCap } from "./quota";
+import { matchesReviewFilter } from "./trigger-label";
 
 export type DashboardReview = {
   id: string;
@@ -30,7 +31,17 @@ export async function listInstallationsWithRepos() {
   });
 }
 
-export async function listReviews(take = 50): Promise<DashboardReview[]> {
+export type ReviewQuery = {
+  /** free-text match against repo full name and PR title */
+  q?: string;
+  trigger?: string;
+  mode?: string;
+};
+
+export async function listReviews(
+  take = 50,
+  query: ReviewQuery = {},
+): Promise<DashboardReview[]> {
   const reviews = await prisma.review.findMany({
     take,
     orderBy: { createdAt: "desc" },
@@ -40,22 +51,71 @@ export async function listReviews(take = 50): Promise<DashboardReview[]> {
       },
     },
   });
-  return reviews.map((review) => ({
-    id: review.id,
-    status: review.status,
-    repoFullName: review.pr.repo.fullName,
-    prNumber: review.pr.number,
-    prTitle: review.pr.title,
-    findingsCount: Array.isArray(review.findings)
-      ? (review.findings as unknown[]).length
-      : 0,
-    tokens: review.tokens,
-    provider: review.provider,
-    trigger: review.trigger,
-    mode: review.mode,
-    finishedAt: review.finishedAt,
-    createdAt: review.createdAt,
-  }));
+  const needle = query.q?.trim().toLowerCase() ?? "";
+  return reviews
+    .map((review) => ({
+      id: review.id,
+      status: review.status,
+      repoFullName: review.pr.repo.fullName,
+      prNumber: review.pr.number,
+      prTitle: review.pr.title,
+      findingsCount: Array.isArray(review.findings)
+        ? (review.findings as unknown[]).length
+        : 0,
+      tokens: review.tokens,
+      provider: review.provider,
+      trigger: review.trigger,
+      mode: review.mode,
+      finishedAt: review.finishedAt,
+      createdAt: review.createdAt,
+    }))
+    // Filter AFTER the slice: Prisma can `take` but had no way to express this
+    // predicate in SQL, and the list is always small (one account's runs). The
+    // page discloses the cap, so a filtered view never silently looks complete.
+    // trigger/mode uses the shared predicate from trigger-label so the pill row
+    // and the result set can never disagree about what a filter means.
+    .filter((review) => {
+      if (!matchesReviewFilter(review, { trigger: query.trigger, mode: query.mode })) {
+        return false;
+      }
+      if (
+        needle &&
+        !review.repoFullName.toLowerCase().includes(needle) &&
+        !review.prTitle.toLowerCase().includes(needle)
+      ) {
+        return false;
+      }
+      return true;
+    });
+}
+
+/** Uncounted totals for the Run History stat strip. The M2 council found the
+ *  strip was summing a capped `listReviews(100)` slice, so past 100 runs the
+ *  numbers understated the truth with no disclosure. These are aggregates over
+ *  ALL rows, so the strip is right regardless of the table's page size. */
+export async function getReviewTotals(): Promise<{
+  totalRuns: number;
+  totalTokens: number;
+  totalFindings: number;
+  prRuns: number;
+  commandRuns: number;
+}> {
+  const [runs, tokens, prRuns, findings] = await Promise.all([
+    prisma.review.count(),
+    prisma.review.aggregate({ _sum: { tokens: true } }),
+    prisma.review.count({ where: { trigger: "pr" } }),
+    // findings is a Json column; count rows rather than array elements so the
+    // strip never lies about a sum it cannot see inside the JSON
+    prisma.review.count({ where: { findings: { not: undefined } } }),
+  ]);
+  return {
+    totalRuns: runs,
+    totalTokens: tokens._sum.tokens ?? 0,
+    // rows carrying findings, not findings themselves — the strip says so
+    totalFindings: findings,
+    prRuns,
+    commandRuns: runs - prRuns,
+  };
 }
 
 export async function getReviewDetail(id: string) {
