@@ -5,11 +5,15 @@
  *  table with its rules sheet. All three are gone: the nag contradicted the
  *  free tier (hosted keys already dispatch), the gauge duplicated card 1's
  *  progress bar, and repository management now belongs to
- *  /dashboard/repositories. What is left is a four-KPI read of today over a
- *  two-column activity feed, with exactly one call to action per state.
+ *  /dashboard/repositories (M3). What is left is a four-KPI read of today over
+ *  a two-column activity feed, with one accent-budgeted call to action per
+ *  state: the filled "Open pull requests" button in the first-review banner is
+ *  the only loud action when the banner is up, so the empty state below it
+ *  deliberately drops its own chips and link instead of re-stating them.
  */
 
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import {
   getDashboardCounts,
   listInstallationsWithRepos,
@@ -46,6 +50,7 @@ export default async function DashboardPage() {
   const quotaPct =
     effectiveCap > 0 ? Math.min(100, Math.round((todayReviews / effectiveCap) * 100)) : 0;
   const quotaWarn = quotaPct > 80;
+  const pausedRepos = counts.repos - counts.activeRepos;
   const firstRun = installations.length > 0 && counts.reviews === 0;
   // First repo to point a brand-new install at — its own PR list, never a
   // hardcoded repository.
@@ -66,20 +71,27 @@ export default async function DashboardPage() {
           instead of four squeezed columns. Card 1 carries the tier bar. */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
-          <CardContent className="px-5 py-4">
-            <p className="text-sm text-muted">Reviews today</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums">
-              {todayReviews}{" "}
-              <span className="text-base font-medium text-muted">of {effectiveCap}</span>
-            </p>
+          {/* justify-between + flex-1: cards 2-4 are stretched to card 1's
+              height by the grid, so their sub-labels need to sit on the row's
+              bottom baseline instead of floating under the value */}
+          <CardContent className="flex flex-1 flex-col justify-between px-5">
+            <div>
+              <p className="text-sm text-muted">Reviews today</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">
+                {todayReviews}{" "}
+                <span className="text-base font-medium text-muted">of {effectiveCap}</span>
+              </p>
+            </div>
             <Progress
               value={quotaPct}
               className={cn(
                 "mt-3",
-                // above 80% the fill AND its track go rose: a warning fill left
-                // sitting in the accent-orange track reads as two different bars
-                quotaWarn &&
-                  "[&]:bg-rose-500/20 [&_[data-slot=progress-indicator]]:bg-rose-500",
+                // the registry track is bg-primary/20, which over the card
+                // surface is ~1.3:1 — the whole quota scale nearly vanishes at
+                // 0 of 10, so the track is bumped up alongside the fill
+                quotaWarn
+                  ? "bg-rose-500/30 [&_[data-slot=progress-indicator]]:bg-rose-500"
+                  : "bg-accent/30",
               )}
             />
             {tier === "free" ? (
@@ -110,14 +122,21 @@ export default async function DashboardPage() {
         <KpiCard
           label="Active repos"
           value={counts.activeRepos.toLocaleString()}
-          sub={`${counts.activeRepos} of ${counts.repos} synced repos enabled`}
+          sub={
+            pausedRepos > 0
+              ? `${pausedRepos} of ${counts.repos} watched repositories paused`
+              : `${counts.repos} watched repositories`
+          }
         />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Left: recent activity — every run one hop from its detail page. */}
         <Card>
-          <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
+          {/* `flex` (not `flex-row`) — CardHeader is display:grid, and
+              flex-direction alone is inert on a grid container, so the inline
+              "View all" wrapped onto its own line under the title. */}
+          <CardHeader className="flex items-center justify-between gap-4 px-5 space-y-0">
             <CardTitle className="text-sm">Recent activity</CardTitle>
             <Link href="/dashboard/reviews" className="text-xs text-accent hover:underline">
               View all
@@ -127,23 +146,29 @@ export default async function DashboardPage() {
             <CardContent className="px-5 py-5">
               <p className="text-sm">No runs yet.</p>
               <p className="mt-1 text-sm text-muted">
-                Open a pull request on a watched repository, or comment a command below in any
-                PR thread — Patchter answers in the same thread.
+                {firstRun
+                  ? "Open a pull request on a watched repository, or comment a @patchter command in any PR thread — Patchter answers in the same thread."
+                  : "Open a pull request on a watched repository and Patchter reviews it automatically — or comment a @patchter command in any PR thread."}
               </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {firstRepo ? (
-                  <a
-                    href={`https://github.com/${firstRepo.fullName}/pulls`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-medium text-accent hover:underline"
-                  >
-                    Open pull requests for {firstRepo.fullName}
-                  </a>
-                ) : null}
-                <CommandChip command="@patchter review" />
-                <CommandChip command="@patchter ask" />
-              </div>
+              {/* accent budget: while the first-review banner is showing it owns
+                  every chip and CTA, so this state stays text-only rather than
+                  repeating the same three commands a second time on screen */}
+              {firstRun ? null : (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {firstRepo ? (
+                    <a
+                      href={`https://github.com/${firstRepo.fullName}/pulls`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-medium text-accent hover:underline"
+                    >
+                      Open pull requests for {firstRepo.fullName}
+                    </a>
+                  ) : null}
+                  <CommandChip command="@patchter review" />
+                  <CommandChip command="@patchter ask" />
+                </div>
+              )}
             </CardContent>
           ) : (
             <ul className="divide-y divide-border">
@@ -151,7 +176,7 @@ export default async function DashboardPage() {
                 <li key={review.id}>
                   <Link
                     href={`/dashboard/reviews/${review.id}`}
-                    className="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-surface-raised"
+                    className="group flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-white/5"
                   >
                     <span className="min-w-0 flex-1 truncate">
                       <span className="font-medium">
@@ -166,8 +191,19 @@ export default async function DashboardPage() {
                       {review.tokens.toLocaleString()}
                     </span>
                     <span className="shrink-0 text-xs text-muted">
-                      {relativeTime(review.finishedAt)}
+                      {/* a not-yet-finished run has no finishedAt — fall back to
+                          when it was created so a queued row still says when */}
+                      {review.finishedAt
+                        ? relativeTime(review.finishedAt)
+                        : relativeTime(review.createdAt)}
                     </span>
+                    {/* persistent affordance: the row is a link, so it must not
+                        rely on hover to say so (the council's hover-only rule) */}
+                    <ChevronRight
+                      size={13}
+                      className="shrink-0 text-muted transition-colors group-hover:text-accent"
+                      aria-hidden
+                    />
                   </Link>
                 </li>
               ))}
@@ -176,16 +212,17 @@ export default async function DashboardPage() {
         </Card>
 
         {/* Right: what to fix, plus the commands that cause it. */}
-        <div className="space-y-4">
+        <div className="flex h-full flex-col gap-4">
           <Card>
-            <CardHeader>
+            <CardHeader className="px-5 space-y-0">
               <CardTitle className="text-sm">Blocked & failed runs</CardTitle>
             </CardHeader>
             {failures.length === 0 ? (
               <CardContent className="px-5 py-4">
                 <p className="text-sm text-muted">
-                  Nothing blocked right now. A run that is paused, over its daily cap, or
-                  missing a key is reported here with the reason.
+                  Nothing blocked right now. When a run is stopped before it can spend tokens
+                  — because the repository is paused, the daily cap is reached, or no key is
+                  available — it is reported here with the reason and a link to the run.
                 </p>
               </CardContent>
             ) : (
@@ -214,27 +251,31 @@ export default async function DashboardPage() {
                         {relativeTime(job.updatedAt)}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-rose-400">{job.error ?? "failed"}</p>
+                    <p className="mt-1 text-xs leading-snug text-rose-400">
+                      {job.error ?? "failed"}
+                    </p>
                   </li>
                 ))}
               </ul>
             )}
           </Card>
 
-          <Card>
-            <CardHeader>
+          <Card className="flex-1">
+            <CardHeader className="px-5 space-y-0">
               <CardTitle className="text-sm">PR commands</CardTitle>
             </CardHeader>
-            <CardContent className="px-5 py-4">
-              <div className="flex flex-wrap gap-2">
-                <CommandChip command="@patchter review" />
-                <CommandChip command="@patchter diagram" />
-                <CommandChip command="@patchter ask" />
+            <CardContent className="flex flex-1 items-center px-5 py-4">
+              <div className="w-full">
+                <div className="flex flex-wrap gap-2">
+                  <CommandChip command="@patchter review" />
+                  <CommandChip command="@patchter diagram" />
+                  <CommandChip command="@patchter ask" />
+                </div>
+                <p className="mt-3 text-xs text-muted">
+                  Click a command to copy it, then paste it as a comment in any pull-request
+                  thread on a watched repository.
+                </p>
               </div>
-              <p className="mt-3 text-xs text-muted">
-                Click a command to copy it, then paste it as a comment in any pull-request
-                thread on a watched repository.
-              </p>
             </CardContent>
           </Card>
         </div>
@@ -246,9 +287,11 @@ export default async function DashboardPage() {
 function KpiCard({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <Card>
-      <CardContent className="px-5 py-4">
-        <p className="text-sm text-muted">{label}</p>
-        <p className="mt-1 text-2xl font-bold tabular-nums">{value}</p>
+      <CardContent className="flex flex-1 flex-col justify-between px-5">
+        <div>
+          <p className="text-sm text-muted">{label}</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{value}</p>
+        </div>
         <p className="mt-0.5 text-xs text-muted">{sub}</p>
       </CardContent>
     </Card>
