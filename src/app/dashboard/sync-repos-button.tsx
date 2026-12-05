@@ -1,6 +1,7 @@
 "use client";
 
-/** Sync Repos with inline feedback (added/revoked counts, never silent). */
+/** Sync Repos with inline feedback (added/revoked counts, never silent).
+ *  Kept for /dashboard/repositories (M3) — the Overview no longer imports it. */
 
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";

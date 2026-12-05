@@ -98,8 +98,8 @@ export default async function DashboardLayout({
                   <DropdownMenuLabel>GitHub installations</DropdownMenuLabel>
                   {installations.length === 0 ? (
                     <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                      No installations synced yet. Install the GitHub App, then sign in
-                      again to sync.
+                      No installations yet. Install the GitHub App, then sign in again to
+                      connect.
                     </p>
                   ) : null}
                   {installations.map((installation, index) => (
