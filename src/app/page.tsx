@@ -86,7 +86,8 @@ export default async function LandingPage() {
             </form>
           </div>
           <p className="mt-4 text-xs text-muted">
-            Free for public repositories · BYOK keys ·{" "}
+            Free for public repositories · 10 reviews/day on Patchter&apos;s hosted keys ·
+            bring your own key any time{" "}
             <a
               className="underline"
               href="https://github.com/TDSxJONEY/pr-playground/pull/1"
@@ -116,8 +117,8 @@ export default async function LandingPage() {
             },
             {
               icon: KeyRound,
-              title: "AES-256-GCM BYOK",
-              body: "Bring your own NVIDIA or OpenRouter key. Encrypted at rest with an authenticated tag, decrypted only inside the manifest response, masked in every log line.",
+              title: "Optional BYOK keys",
+              body: "Reviews run on Patchter's hosted keys with no setup. When you want your own provider quota or higher limits, bring an NVIDIA or OpenRouter key — encrypted at rest, decrypted only inside the manifest, masked in every log line.",
             },
             {
               icon: GitPullRequest,
@@ -146,8 +147,16 @@ export default async function LandingPage() {
           <div className="mt-6 grid gap-6 sm:grid-cols-3">
             {[
               ["1", "Install the GitHub App", "Authorize on your account, pick the repos to review."],
-              ["2", "Add your LLM key", "BYOK in Settings — verified with a live call, then encrypted."],
-              ["3", "Open a pull request", "The review lands as one sticky comment; trace it in the dashboard."],
+              [
+                "2",
+                "Open a pull request",
+                "Reviews are free out of the box: 10/day on Patchter's hosted keys. Add your own key in Settings for 50–100.",
+              ],
+              [
+                "3",
+                "Ask in the thread",
+                "The review lands as one sticky comment; @patchter answers follow-up questions right there.",
+              ],
             ].map(([step, title, body]) => (
               <div key={step}>
                 <span className="flex h-7 w-7 items-center justify-center rounded-full border border-accent/40 text-xs font-semibold text-accent">

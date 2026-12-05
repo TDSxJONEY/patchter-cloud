@@ -59,6 +59,7 @@ export function RepoRulesEditor({
   limits: RepoCapLimits;
 }) {
   const [pending, setPending] = useState(false);
+  const [togglePending, setTogglePending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -75,14 +76,28 @@ export function RepoRulesEditor({
             {repo.enabled ? "Reviews run on new pull requests." : "Reviews are paused."}
           </p>
         </div>
-        <a
-          href={`https://github.com/${repo.fullName}/pulls`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline"
-        >
-          Open pull requests
-        </a>
+        {/* The repo itself on GitHub, not only its PR thread: the row-level "open
+                repo" action existed on the old /dashboard table and nowhere
+                else after the move, leaving only the installation-level
+                "Manage on GitHub" (which is the App settings, not the repo). */}
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <a
+            href={`https://github.com/${repo.fullName}`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs font-medium text-accent hover:underline"
+          >
+            Open repository
+          </a>
+          <a
+            href={`https://github.com/${repo.fullName}/pulls`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs font-medium text-accent hover:underline"
+          >
+            Open pull requests
+          </a>
+        </div>
       </CardHeader>
 
       <CardContent className="space-y-4 px-5">
@@ -97,9 +112,26 @@ export function RepoRulesEditor({
                 : "No automatic reviews. An explicit @patchter review still runs."}
             </p>
           </div>
+          {/* The toggle is a server round trip with no local state, so without
+                pending/error feedback a click produced zero visible response
+                until revalidation. toast covers both outcomes; `checked` stays
+                server-driven so the UI can never lie about the stored state. */}
           <Switch
             checked={repo.enabled}
-            onCheckedChange={(next) => toggleRepoEnabled(repo.id, next)}
+            disabled={togglePending}
+            onCheckedChange={async (next) => {
+              setTogglePending(true);
+              try {
+                await toggleRepoEnabled(repo.id, next);
+                toast.success(
+                  next ? "Reviews resumed for this repository" : "Reviews paused — resume any time",
+                );
+              } catch (toggleError) {
+                toast.error(`Could not change review state: ${String(toggleError).slice(0, 120)}`);
+              } finally {
+                setTogglePending(false);
+              }
+            }}
             aria-label={repo.enabled ? "Pause reviews" : "Resume reviews"}
           />
         </div>
@@ -129,6 +161,8 @@ export function RepoRulesEditor({
             <input type="hidden" name="dailyCap" value={repo.dailyCap} />
           ) : null}
 
+          {/* outcome-language labels: "planner prompt" and "comma-separated
+                globs" name the system; the user wants to know what changes */}
           <label className="block text-sm">
             <span className="text-muted">Strictness</span>
             <select
@@ -145,7 +179,7 @@ export function RepoRulesEditor({
           </label>
 
           <label className="block text-sm">
-            <span className="text-muted">Ignore paths (comma-separated globs)</span>
+            <span className="text-muted">Ignore paths — files Patchter never reviews</span>
             <Input
               name="ignorePaths"
               defaultValue={repo.ignorePaths.join(", ")}
@@ -155,7 +189,7 @@ export function RepoRulesEditor({
           </label>
 
           <label className="block text-sm">
-            <span className="text-muted">Custom instructions (planner prompt)</span>
+            <span className="text-muted">Custom instructions — extra rules for every review</span>
             <textarea
               name="customInstructions"
               defaultValue={repo.customInstructions ?? ""}

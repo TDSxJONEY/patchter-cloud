@@ -428,14 +428,26 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
             The full structured run — plan, every step outcome, findings, usage, and the
             report the engine produced on the runner.
           </p>
-          <div className="flex flex-wrap gap-3">
-            <a
-              href={`/dashboard/reviews/${review.id}/trace`}
-              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-background hover:bg-accent-strong"
-            >
-              <Download size={14} /> Download trace.json
-            </a>
-          </div>
+          {/* The trace route serves `{}` when no trace was recorded, so the old
+                always-on button offered a download that produced an empty file.
+                Show the button only when there is a trace, and say so when
+                there isn't — the Execution Trace panel still describes what is
+                known. */}
+          {review.trace ? (
+            <div className="flex flex-wrap gap-3">
+              <a
+                href={`/dashboard/reviews/${review.id}/trace`}
+                className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-background hover:bg-accent-strong"
+              >
+                <Download size={14} /> Download trace.json
+              </a>
+            </div>
+          ) : (
+            <p className="rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm text-muted">
+              No trace was recorded for this run — the Execution Trace tab shows what is
+              known.
+            </p>
+          )}
           <dl className="grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-2">
             <Meta label="Review id" value={review.id.slice(-8)} mono />
             <Meta label="Provider" value={providerLabel(review.provider)} mono />

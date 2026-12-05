@@ -201,10 +201,19 @@ export default async function ReviewsPage({
                     <TableCell>
                       <StatusBadge status={review.status} />
                     </TableCell>
-                    <TableCell className="text-muted">{review.findingsCount}</TableCell>
+                    {/* Q&A and diagram runs answer in the PR thread and never look for
+                        findings, so "0" reads as "ran and found nothing" — a
+                        false negative. Show the em dash and explain it once. */}
+                    <TableCell className="text-muted">
+                      {review.trigger === "comment" ? "—" : review.findingsCount}
+                    </TableCell>
                     <TableCell className="text-muted">{review.tokens.toLocaleString()}</TableCell>
                     <TableCell className="hidden text-muted lg:table-cell">
-                      {providerLabel(review.provider)}
+                      {/* providerLabel says "pending" for a null provider —
+                          internal vocabulary. An unstarted run simply has no
+                          provider yet, so show the same em dash the Findings
+                          column uses rather than a system word. */}
+                      {review.provider ? providerLabel(review.provider) : "—"}
                     </TableCell>
                     <TableCell className="hidden text-muted lg:table-cell">
                       {relativeTime(review)}
@@ -221,6 +230,15 @@ export default async function ReviewsPage({
                 ))}
               </TableBody>
             </Table>
+            {/* explains the em dashes above, and bridges the command
+                vocabulary to the run vocabulary in one line: a user who copied
+                "@patchter ask" from a chip should not have to guess that it
+                produced a "@patchter Q&A" row */}
+            <p className="px-5 pb-3 text-xs text-muted">
+              — means not applicable: @patchter ask and diagram runs answer in the PR
+              thread rather than producing findings, and a run that has not started yet has no
+              provider.
+            </p>
           </div>
         )}
       </Card>
