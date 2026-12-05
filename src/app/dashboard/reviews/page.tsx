@@ -174,7 +174,17 @@ export default async function ReviewsPage({
               <TableBody>
                 {visible.map((review) => (
                   <TableRow key={review.id}>
-                    <TableCell className="max-w-[220px] truncate">{review.repoFullName}</TableCell>
+                    {/* The repo name is the widest fixed block in the row and the one column
+                    that can shrink safely: at 900px seven columns need ~626px
+                    inside a 594px card and the Inspect entry was being clipped
+                    to "In". Capping the name below lg (with a title tooltip so
+                    the full path is still reachable) buys the ~32px back. */}
+                  <TableCell
+                    className="max-w-[140px] truncate lg:max-w-[220px]"
+                    title={review.repoFullName}
+                  >
+                    {review.repoFullName}
+                  </TableCell>
                     <TableCell>
                       <Link
                         href={`/dashboard/reviews/${review.id}`}

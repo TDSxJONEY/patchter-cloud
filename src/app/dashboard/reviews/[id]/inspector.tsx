@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 
 /** Review Inspector: Rendered Output / Findings / Execution Trace / Download. */
 
@@ -9,6 +8,7 @@ import { Check, Circle, Download, MessageSquareText, SkipForward, Workflow, X } 
 import { Markdown } from "@/components/markdown";
 import { MermaidBlock } from "@/components/mermaid-block";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { runTypeLabel, providerLabel } from "@/lib/trigger-label";
 import { SeverityBadge } from "@/components/ui/severity-badge";
@@ -168,12 +168,21 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
           ) : review.status === "failed" ? (
             <div className="rounded-lg border border-border border-rose-500/30 bg-rose-500/5 p-5 text-sm">
               <p className="text-muted">
-                This run stopped before producing a review. The reason is on the{" "}
-                <Link href={`/dashboard/reviews/${review.id}`} className="text-accent hover:underline">
-                  Execution Trace
-                </Link>{" "}
-                tab.
+                This run stopped before producing a review. The reason is on the Execution
+                Trace tab.
               </p>
+              {/* a button, not a <Link>: the tab is component state, and a link
+                  to this same URL would leave the user exactly where they
+                  already are — a recovery path that does nothing is worse than
+                  no offer at all */}
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => setTab("Execution Trace")}
+              >
+                <Workflow size={13} /> Show the Execution Trace
+              </Button>
             </div>
           ) : review.trigger === "comment" ? (
             /* rounded-lg, not rounded-xl: an inner block must step down from the
