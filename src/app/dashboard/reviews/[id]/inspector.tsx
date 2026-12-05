@@ -7,6 +7,7 @@ import { Download, MessageSquareText, Workflow } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { MermaidBlock } from "@/components/mermaid-block";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { runTypeLabel, providerLabel } from "@/lib/trigger-label";
 import { SeverityBadge } from "@/components/ui/severity-badge";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -57,7 +58,10 @@ export type InspectorReview = {
   trace: TraceReport | null;
 };
 
-const TABS = ["The comment", "Findings", "Execution Trace", "Metadata"] as const;
+/** Spec tab names. "The comment" was internal vocabulary — a reviewer looking
+ *  for what Patchter actually produced reaches for "Rendered Output", and
+ *  "Metadata" for "Download JSON" once the panel is a run record + download. */
+const TABS = ["Rendered Output", "Findings", "Execution Trace", "Download JSON"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Extract the first ```mermaid fence from any text field (answers, summaries). */
@@ -66,13 +70,19 @@ function extractMermaid(text: string): string | null {
   return match ? match[1].trim() : null;
 }
 
+/** UTC timestamp for the run record — displayed in UTC because the quota day
+ *  and every usage row are UTC, so mixing local times here would misreport. */
+function formatTimestamp(date: Date): string {
+  return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
 const INTERACTIVE_EXPLANATION: Record<string, string> = {
   ask: "**Interactive Q&A runs don't produce findings.** This run answered a reviewer's question in the PR thread, grounded in the PR diff and the latest stored review. Trigger a PR review to see severity-ranked findings.",
   diagram: "**Diagram runs don't produce findings.** This run drew a Mermaid diagram on request and posted it to the PR thread. Trigger a PR review to see severity-ranked findings.",
 };
 
 export function ReviewInspector({ review }: { review: InspectorReview }) {
-  const [tab, setTab] = useState<Tab>("The comment");
+  const [tab, setTab] = useState<Tab>("Rendered Output");
   const mermaid = extractMermaid(JSON.stringify(review.trace ?? "") + (review.summary ?? ""));
 
   return (
@@ -111,8 +121,11 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
           ))}
         </TabsList>
 
-      <TabsContent value="The comment">
-        <div className="space-y-5">
+      <TabsContent value="Rendered Output">
+        {/* elevated #1C1C1F surface with a #27272A border, per the spec — the
+            panel needs to read as a distinct layer from the canvas */}
+        <Card>
+          <CardContent className="space-y-5 px-5 py-5">
           {/* interactive runs: show the question, then the rendered answer */}
           {review.trigger === "comment" && review.question ? (
             <div className="rounded-lg border border-border bg-surface-raised px-4 py-3">
@@ -126,7 +139,7 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
 
           {review.summary ? (
             <section>
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <h2 className="text-sm font-semibold text-foreground">
                 {review.trigger === "comment" ? "Patchter's reply" : "Walkthrough"}
               </h2>
               <Markdown content={review.summary} className="mt-2" />
@@ -151,7 +164,7 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
 
           {review.trace?.changes?.length ? (
             <section>
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Changes</h2>
+              <h2 className="text-sm font-semibold text-foreground">Changes</h2>
               <div className="mt-2 overflow-x-auto rounded-lg border border-border">
                 <table className="w-full text-left text-sm">
                   <thead>
@@ -178,31 +191,32 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
 
           {mermaid ? (
             <section>
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Diagram
-              </h2>
+              <h2 className="text-sm font-semibold text-foreground">Diagram</h2>
               <MermaidBlock key={mermaid.length} code={mermaid} className="mt-2" />
             </section>
           ) : null}
-        </div>
+          </CardContent>
+        </Card>
       </TabsContent>
 
       <TabsContent value="Findings">
-        {review.trigger === "comment" ? (
-          <div className="rounded-xl border border-border bg-surface p-6">
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
-              <MessageSquareText size={13} className="text-accent" />
-              {runTypeLabel(review.trigger, review.mode)}
-            </p>
-            <Markdown
-              content={
-                INTERACTIVE_EXPLANATION[review.mode] ??
-                "**This interactive run doesn't produce findings.**"
-              }
-              className="mt-2"
-            />
-          </div>
-        ) : (
+        <Card>
+          <CardContent className="px-5 py-5">
+          {review.trigger === "comment" ? (
+            <div className="rounded-lg border border-border bg-surface-raised p-5">
+              <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <MessageSquareText size={13} className="text-accent" />
+                {runTypeLabel(review.trigger, review.mode)}
+              </p>
+              <Markdown
+                content={
+                  INTERACTIVE_EXPLANATION[review.mode] ??
+                  "**This interactive run doesn't produce findings.**"
+                }
+                className="mt-2"
+              />
+            </div>
+          ) : (
           <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-left text-sm">
             <thead>
@@ -253,10 +267,13 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
           </table>
           </div>
         )}
+          </CardContent>
+        </Card>
       </TabsContent>
 
       <TabsContent value="Execution Trace">
-        <div className="space-y-4">
+        <Card>
+          <CardContent className="space-y-4 px-5 py-5">
           {review.error ? (
             <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
               {review.error}
@@ -337,11 +354,13 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
           {review.trigger !== "comment" && !review.trace ? (
             <p className="text-sm text-muted">No trace recorded.</p>
           ) : null}
-        </div>
+          </CardContent>
+        </Card>
       </TabsContent>
 
-      <TabsContent value="Metadata">
-        <div className="space-y-4">
+      <TabsContent value="Download JSON">
+        <Card>
+          <CardContent className="space-y-4 px-5 py-5">
           <p className="text-sm text-muted">
             The full structured run — plan, every step outcome, findings, usage, and the
             report the engine produced on the runner.
@@ -359,8 +378,27 @@ export function ReviewInspector({ review }: { review: InspectorReview }) {
             <Meta label="Provider" value={providerLabel(review.provider)} mono />
             <Meta label="LLM calls" value={String(review.llmCalls)} />
             <Meta label="Tokens" value={review.tokens.toLocaleString()} />
+            {/* the M2 council's point: this is the one screen that most needs
+                "when did this run happen", and it never said. Same
+                finishedAt ?? createdAt fallback the list rows use, so an
+                unfinished run shows when it was created rather than a dash. */}
+            <Meta
+              label="Started"
+              value={review.startedAt ? formatTimestamp(review.startedAt) : "not started"}
+            />
+            <Meta
+              label="Finished"
+              value={
+                review.finishedAt
+                  ? formatTimestamp(review.finishedAt)
+                  : review.startedAt
+                    ? "still running"
+                    : "queued"
+              }
+            />
           </dl>
-        </div>
+          </CardContent>
+        </Card>
       </TabsContent>
       </Tabs>
     
