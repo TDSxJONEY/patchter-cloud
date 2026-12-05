@@ -204,6 +204,54 @@ export async function countRecentFailures(): Promise<number> {
   return prisma.job.count({ where: { status: "failed" } });
 }
 
+/** One installation's quota state for the Settings page: which tier it is on,
+ *  what cap that tier actually applies, and today's usage against it.
+ *
+ *  This exists because the old "Daily caps" card read repo.dailyCap straight
+ *  off the row — so a free-tier installation whose repo said 50 displayed
+ *  "50 reviews/day" while the enforcer allowed 10. The number shown and the
+ *  number applied must come from the same place. */
+export async function getQuotaStatus(installationId: string): Promise<{
+  tier: "free" | "byok";
+  /** per-installation cap the tier actually applies TODAY */
+  effectiveCap: number;
+  used: number;
+  remaining: number;
+  resetsAt: string;
+  repos: Array<{ id: string; fullName: string; dailyCap: number; enabled: boolean }>;
+}> {
+  const today = new Date(new Date().toISOString().slice(0, 10));
+  const [keyCount, repos, usage] = await Promise.all([
+    prisma.llmKey.count({ where: { installationId } }),
+    prisma.repo.findMany({
+      where: { installationId },
+      select: { id: true, fullName: true, dailyCap: true, enabled: true },
+      orderBy: { fullName: "asc" },
+    }),
+    prisma.usageEvent.aggregate({
+      where: { installationId, date: today },
+      _sum: { reviews: true },
+    }),
+  ]);
+  const tier = keyCount > 0 ? "byok" : "free";
+  const repoCaps = repos.map((repo) => repo.dailyCap);
+  const effectiveCap = effectiveDailyCap(
+    tier === "byok",
+    repoCaps.length ? Math.max(...repoCaps) : DEFAULT_DAILY_CAP,
+  );
+  const used = usage._sum.reviews ?? 0;
+  return {
+    tier,
+    effectiveCap,
+    used,
+    remaining: Math.max(0, effectiveCap - used),
+    // UsageEvent is a @db.Date stamped in UTC and quota.ts slices UTC days, so
+    // the boundary is midnight UTC — stating it keeps the card honest
+    resetsAt: "00:00 UTC",
+    repos,
+  };
+}
+
 /** Blocked/failed jobs with their reasons — the failure-surfacing feed.
  * Each row is enriched with its review id (Review.jobId is an optional unique
  * back-pointer) so the dashboard can link straight to the failed run's detail
