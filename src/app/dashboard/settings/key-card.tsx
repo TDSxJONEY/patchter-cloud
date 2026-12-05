@@ -33,6 +33,7 @@ export function KeyCard({
   keyHint,
 }: KeyCardProps) {
   const [pending, setPending] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   return (
@@ -110,16 +111,40 @@ export function KeyCard({
       ) : null}
 
       {stored ? (
-        <form action={removeLlmKeyForm} className="mt-2">
-          <input type="hidden" name="installationId" value={installationId} />
-          <input type="hidden" name="provider" value={provider} />
+        // Two-step instead of one-shot submit: removing a BYOK key is
+        // destructive AND silently drops the installation back onto hosted
+        // keys, so the confirm line states the consequence before it happens.
+        confirmRemove ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-2">
+            <p className="min-w-0 flex-1 text-xs text-muted">
+              Remove this key? Patchter falls back to hosted keys, so reviews keep
+              running at the free-tier limit. You can add a new key at any time.
+            </p>
+            <form action={removeLlmKeyForm} className="flex items-center gap-2">
+              <input type="hidden" name="installationId" value={installationId} />
+              <input type="hidden" name="provider" value={provider} />
+              <Button type="submit" variant="destructive" size="xs">
+                Remove
+              </Button>
+            </form>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => setConfirmRemove(false)}
+            >
+              Keep
+            </Button>
+          </div>
+        ) : (
           <button
-            type="submit"
-            className="inline-flex items-center gap-1 text-xs text-rose-400 hover:text-rose-300"
+            type="button"
+            onClick={() => setConfirmRemove(true)}
+            className="mt-2 inline-flex items-center gap-1 text-xs text-rose-400 hover:text-rose-300"
           >
             <Trash2 size={12} /> Remove key
           </button>
-        </form>
+        )
       ) : null}
     </div>
   );
