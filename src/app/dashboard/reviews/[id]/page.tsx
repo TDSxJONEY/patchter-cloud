@@ -43,9 +43,12 @@ export default async function ReviewDetailPage({
   };
 
   return (
-    <div className="space-y-6">
-      <Link href="/dashboard/reviews" className="text-xs text-muted hover:text-foreground">
-        ← All reviews
+    <div className="space-y-4">
+      <Link
+        href="/dashboard/reviews"
+        className="inline-flex text-xs leading-4 text-muted-foreground transition-colors duration-120 hover:text-foreground"
+      >
+        ← All runs
       </Link>
       <ReviewInspector review={inspectorReview} />
     </div>
