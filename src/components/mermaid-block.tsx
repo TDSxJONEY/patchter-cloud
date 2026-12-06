@@ -56,21 +56,21 @@ export function MermaidBlock({
   if (state.status === "raw") {
     return (
       <div className={cn("space-y-2", className)}>
-        <div className="flex items-center gap-2 text-xs text-amber-400">
+        <div className="flex items-center gap-2 text-xs text-warning">
           <span>⚠ diagram source did not render — showing raw Mermaid</span>
-          <span className="text-muted" title={state.error}>{state.error.slice(0, 120)}</span>
+          <span className="text-muted-foreground" title={state.error}>{state.error.slice(0, 120)}</span>
           <button
             type="button"
             onClick={() => {
               setState({ status: "rendering" });
               setRetryKey((key) => key + 1);
             }}
-            className="underline hover:text-amber-300"
+            className="underline hover:text-foreground"
           >
             retry
           </button>
         </div>
-        <pre className="overflow-x-auto rounded-lg border border-border bg-surface-raised p-3 text-xs text-muted">
+        <pre className="overflow-x-auto rounded-lg border border-border bg-surface-raised p-3 text-xs text-muted-foreground">
           <code>{code}</code>
         </pre>
       </div>
@@ -81,7 +81,7 @@ export function MermaidBlock({
     return (
       <div
         className={cn(
-          "flex h-40 items-center justify-center rounded-lg border border-border bg-surface-raised text-sm text-muted",
+          "flex h-40 items-center justify-center rounded-lg border border-border bg-surface-raised text-sm text-muted-foreground",
           className,
         )}
       >

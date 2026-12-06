@@ -116,7 +116,7 @@ export default async function DashboardLayout({
                       >
                         <span className="truncate">{installation.accountLogin}</span>
                         {installation.suspended ? (
-                          <Badge className="border-amber-500/30 bg-amber-500/10 text-amber-400">
+                          <Badge className="border-warning/30 bg-warning/10 text-warning">
                             suspended
                           </Badge>
                         ) : isByok[index] ? (
@@ -229,7 +229,7 @@ export default async function DashboardLayout({
             in-sidebar trigger would be unreachable while closed. The header is
             a client component so its hint tracks the sidebar's live state. */}
         <SidebarInsetHeader />
-        <main className="min-w-0 flex-1 p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );

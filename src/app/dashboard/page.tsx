@@ -95,7 +95,7 @@ export default async function DashboardPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="max-w-[1200px] space-y-8">
       {firstRun ? (
         <FirstReviewCard
           repoFullName={firstRepo?.fullName ?? null}

@@ -78,7 +78,7 @@ export default async function ReviewsPage({
       : null;
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-[1200px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-xs leading-4 text-muted-foreground">
           <span className="tabular-nums text-foreground">{totals.totalRuns.toLocaleString()}</span> runs

@@ -17,16 +17,15 @@ export function SyncReposButton({ installationId }: { installationId: string }) 
   return (
     <div className="flex items-center gap-2">
       {result ? (
-        <span className="text-xs text-muted">
+        <span className="text-xs text-muted-foreground">
           synced {result.total} repos · {result.added.length} added · {result.revoked.length}{" "}
           revoked
         </span>
       ) : null}
-      {error ? <span className="text-xs text-rose-400">{error}</span> : null}
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
       <Button
         variant="outline"
         size="sm"
-        className="h-7 text-xs"
         disabled={pending}
         onClick={async () => {
           setPending(true);

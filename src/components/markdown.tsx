@@ -42,15 +42,15 @@ const components = {
     <h3 className="mt-4 text-sm font-semibold text-foreground">{children}</h3>
   ),
   p: ({ children }: { children?: ReactNode }) => (
-    <p className="my-2.5 text-sm leading-7 text-zinc-200">{children}</p>
+    <p className="my-2.5 text-sm leading-7 text-foreground">{children}</p>
   ),
   ul: ({ children }: { children?: ReactNode }) => (
-    <ul className="my-2 list-disc space-y-1 pl-5 text-sm leading-7 text-zinc-200 marker:text-zinc-500">
+    <ul className="my-2 list-disc space-y-1 pl-5 text-sm leading-7 text-foreground marker:text-muted-foreground">
       {children}
     </ul>
   ),
   ol: ({ children }: { children?: ReactNode }) => (
-    <ol className="my-2 list-decimal space-y-1 pl-5 text-sm leading-7 text-zinc-200 marker:text-zinc-500">
+    <ol className="my-2 list-decimal space-y-1 pl-5 text-sm leading-7 text-foreground marker:text-muted-foreground">
       {children}
     </ol>
   ),
@@ -69,7 +69,7 @@ const components = {
     const isBlock = Boolean(className);
     if (!isBlock) {
       return (
-        <code className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-zinc-200">
+        <code className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-foreground">
           {children}
         </code>
       );
@@ -77,7 +77,7 @@ const components = {
     return (
       <code
         className={cn(
-          "block overflow-x-auto rounded-md border border-border bg-black/40 p-3 font-mono text-xs text-zinc-200",
+          "block overflow-x-auto rounded-md border border-border bg-card p-3 font-mono text-xs text-foreground",
           className,
         )}
       >
@@ -97,15 +97,15 @@ const components = {
     <thead className="border-b border-border bg-surface-raised">{children}</thead>
   ),
   th: ({ children }: { children?: ReactNode }) => (
-    <th className="px-3.5 py-2 text-xs font-semibold uppercase tracking-wide text-muted">
+    <th className="px-3.5 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
       {children}
     </th>
   ),
   td: ({ children }: { children?: ReactNode }) => (
-    <td className="border-t border-border/60 px-3.5 py-2.5 align-top text-zinc-200">{children}</td>
+    <td className="border-t border-border/60 px-3.5 py-2.5 align-top text-foreground">{children}</td>
   ),
   blockquote: ({ children }: { children?: ReactNode }) => (
-    <blockquote className="my-3 border-l-2 border-accent/50 pl-4 text-sm text-muted italic">
+    <blockquote className="my-3 border-l-2 border-accent/50 pl-4 text-sm text-muted-foreground italic">
       {children}
     </blockquote>
   ),
