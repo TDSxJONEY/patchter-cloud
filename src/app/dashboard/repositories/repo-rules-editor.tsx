@@ -9,19 +9,22 @@
  *  The switch is server-driven (`checked={repo.enabled}` with the toggle
  *  revalidating the page) rather than local state, so it cannot drift from the
  *  database — an optimistic local flip that a failed write never corrects is
- *  how a UI ends up lying about which repos are watched. */
+ *  how a UI ends up lying about which repos are watched. The rules form sits in
+ *  one 640px column with no card around it: rows separated by rules, and a
+ *  footer that appears only once something is dirty, so an always-visible Save
+ *  never lies about there being changes when there are none. */
 
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { RotateCw, Save } from "lucide-react";
+import { ExternalLink, RotateCw, Save } from "lucide-react";
 import { toggleRepoEnabled, updateRepoRules } from "@/lib/actions";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { CommandChip } from "@/components/command-chip";
+import { ErrorState } from "@/components/patchter/error-state";
+import { QuotaMeter } from "@/components/patchter/quota-meter";
 
 export type RepoRuleValues = {
   id: string;
@@ -49,231 +52,304 @@ export type RepoCapLimits = {
   freeTierCap: number;
 };
 
+/** The selected repo's own installation, from getQuotaStatus: the number the
+ *  enforcer applies today, which the repo row's cap column cannot express. */
+export type RepoQuota = {
+  tier: "free" | "byok";
+  effectiveCap: number;
+  used: number;
+};
+
 export function RepoRulesEditor({
   repo,
   tier,
   limits,
+  quota,
 }: {
   repo: RepoRuleValues;
   tier: "free" | "byok";
   limits: RepoCapLimits;
+  quota: RepoQuota;
 }) {
   const [pending, setPending] = useState(false);
   const [togglePending, setTogglePending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
   // Same pattern as KeyCard and SyncReposButton: a server action invoked from a
   // client component, with local pending/error state. A save that THROWS must
   // say so — a silent failure is the one state where the user believes the rules
   // changed and they did not.
   return (
-    <Card>
-      <CardHeader className="flex flex-wrap items-start justify-between gap-4 px-5 space-y-0">
+    <div className="max-w-[640px]">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-border pb-4">
         <div className="min-w-0">
-          <CardTitle className="truncate text-sm">{repo.fullName}</CardTitle>
-          <p className="mt-0.5 text-xs text-muted">
+          <h2
+            className="truncate font-mono text-[13px] leading-5 text-foreground"
+            title={repo.fullName}
+          >
+            {repo.fullName}
+          </h2>
+          <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
             {repo.enabled ? "Reviews run on new pull requests." : "Reviews are paused."}
           </p>
         </div>
         {/* The repo itself on GitHub, not only its PR thread: the row-level "open
-                repo" action existed on the old /dashboard table and nowhere
-                else after the move, leaving only the installation-level
-                "Manage on GitHub" (which is the App settings, not the repo). */}
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <a
-            href={`https://github.com/${repo.fullName}`}
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs font-medium text-accent hover:underline"
-          >
-            Open repository
-          </a>
-          <a
-            href={`https://github.com/${repo.fullName}/pulls`}
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs font-medium text-accent hover:underline"
-          >
-            Open pull requests
-          </a>
+            repo" action existed on the old /dashboard table and nowhere
+            else after the move, leaving only the installation-level
+            "Manage on GitHub" (which is the App settings, not the repo). */}
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
+          <Button variant="ghost" size="sm" asChild>
+            <a
+              href={`https://github.com/${repo.fullName}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink aria-hidden className="size-3.5" />
+              Open repository
+            </a>
+          </Button>
+          <Button variant="ghost" size="sm" asChild>
+            <a
+              href={`https://github.com/${repo.fullName}/pulls`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink aria-hidden className="size-3.5" />
+              Open pull requests
+            </a>
+          </Button>
         </div>
-      </CardHeader>
+      </div>
 
-      <CardContent className="space-y-4 px-5">
-        {/* Active / Paused — reversible by design: the caption says what happens
-            next, and the switch is the same control on both branches */}
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium">{repo.enabled ? "Active" : "Paused"}</p>
-            <p className="mt-0.5 text-xs text-muted">
-              {repo.enabled
-                ? "Patchter reviews every new pull request in this repository."
-                : "No automatic reviews. An explicit @patchter review still runs."}
-            </p>
-          </div>
-          {/* The toggle is a server round trip with no local state, so without
-                pending/error feedback a click produced zero visible response
-                until revalidation. toast covers both outcomes; `checked` stays
-                server-driven so the UI can never lie about the stored state. */}
-          <Switch
-            checked={repo.enabled}
-            disabled={togglePending}
-            onCheckedChange={async (next) => {
-              setTogglePending(true);
-              try {
-                await toggleRepoEnabled(repo.id, next);
-                toast.success(
-                  next ? "Reviews resumed for this repository" : "Reviews paused — resume any time",
-                );
-              } catch (toggleError) {
-                toast.error(`Could not change review state: ${String(toggleError).slice(0, 120)}`);
-              } finally {
-                setTogglePending(false);
-              }
-            }}
-            aria-label={repo.enabled ? "Pause reviews" : "Resume reviews"}
+      {/* Active / Paused — reversible by design: the caption says what happens
+          next, and the switch is the same control on both branches */}
+      <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium leading-5">
+            {repo.enabled ? "Active" : "Paused"}
+          </p>
+          <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+            {repo.enabled
+              ? "Patchter reviews every new pull request in this repository."
+              : "No automatic reviews. An explicit @patchter review still runs."}
+          </p>
+        </div>
+        {/* The toggle is a server round trip with no local state, so without
+            pending/error feedback a click produced zero visible response
+            until revalidation. toast covers both outcomes; `checked` stays
+            server-driven so the UI can never lie about the stored state. */}
+        <Switch
+          checked={repo.enabled}
+          disabled={togglePending}
+          onCheckedChange={async (next) => {
+            setTogglePending(true);
+            try {
+              await toggleRepoEnabled(repo.id, next);
+              toast.success(
+                next ? "Reviews resumed for this repository" : "Reviews paused — resume any time",
+              );
+            } catch (toggleError) {
+              toast.error(`Could not change review state: ${String(toggleError).slice(0, 120)}`);
+            } finally {
+              setTogglePending(false);
+            }
+          }}
+          aria-label={repo.enabled ? "Pause reviews" : "Resume reviews"}
+        />
+      </div>
+
+      <form
+        className="border-t border-border"
+        onChange={() => setDirty(true)}
+        action={async (formData) => {
+          setPending(true);
+          setError(null);
+          try {
+            await updateRepoRules(formData);
+            setDirty(false);
+            toast.success("Rules saved");
+          } catch (saveError) {
+            setError(String(saveError).slice(0, 200));
+          } finally {
+            setPending(false);
+          }
+        }}
+      >
+        <input type="hidden" name="repoId" value={repo.id} />
+        {/* A disabled input is not submitted, so updateRepoRules would fall
+            back to its 50 default and overwrite a repo that had some other
+            value — the stored number diverging from what the UI showed. Send
+            the repo's real cap through so a free-tier save is a no-op on it. */}
+        {tier === "free" ? (
+          <input type="hidden" name="dailyCap" value={repo.dailyCap} />
+        ) : null}
+
+        {/* outcome-language labels: "planner prompt" and "comma-separated
+            globs" name the system; the user wants to know what changes */}
+        <div className="space-y-1 py-4">
+          <label className="block">
+            <span className="text-[13px] leading-5 text-foreground">Strictness</span>
+            <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
+              What Patchter flags in a pull request.
+            </span>
+          </label>
+          <select
+            name="strictness"
+            defaultValue={repo.strictness}
+            className="mt-2 h-8 w-full rounded-md border border-input bg-transparent px-2.5 text-[13px] leading-5"
+          >
+            {STRICTNESS_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1 border-t border-border py-4">
+          <label className="block">
+            <span className="text-[13px] leading-5 text-foreground">
+              Ignore paths — files Patchter never reviews
+            </span>
+          </label>
+          <Input
+            name="ignorePaths"
+            defaultValue={repo.ignorePaths.join(", ")}
+            placeholder="docs/**, *.md, fixtures/**"
+            className="font-mono text-xs"
           />
         </div>
 
-        <form
-          className="space-y-5"
-          action={async (formData) => {
-            setPending(true);
-            setError(null);
-            try {
-              await updateRepoRules(formData);
-              setSaved(true);
-              toast.success("Rules saved");
-            } catch (saveError) {
-              setError(String(saveError).slice(0, 200));
-            } finally {
-              setPending(false);
-            }
-          }}
-        >
-          <input type="hidden" name="repoId" value={repo.id} />
-          {/* A disabled input is not submitted, so updateRepoRules would fall
-              back to its 50 default and overwrite a repo that had some other
-              value — the stored number diverging from what the UI showed. Send
-              the repo's real cap through so a free-tier save is a no-op on it. */}
+        <div className="space-y-1 border-t border-border py-4">
+          <label className="block">
+            <span className="text-[13px] leading-5 text-foreground">
+              Custom instructions — extra rules for every review
+            </span>
+          </label>
+          <textarea
+            name="customInstructions"
+            defaultValue={repo.customInstructions ?? ""}
+            rows={3}
+            placeholder="e.g. flag any new print() statements; tests required for all new public functions"
+            className="mt-2 w-full rounded-md border border-input bg-transparent px-2.5 py-1.5 text-[13px] leading-5"
+          />
+        </div>
+
+        <div className="space-y-1 border-t border-border py-4">
+          <label className="block" htmlFor={`cap-${repo.id}`}>
+            <span className="text-[13px] leading-5 text-foreground">Daily review cap</span>
+            <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
+              Reviews Patchter starts in this repository in one day.
+            </span>
+          </label>
+          {/* Free tier: the field is inert (dispatch enforces a flat cap per
+              installation on hosted keys), so an editable input that saves with
+              "Rules saved" lets the user set 100, be told it worked, and never
+              learn that 10 is still in force. Show the number that will actually
+              apply instead of accepting a lie. */}
           {tier === "free" ? (
-            <input type="hidden" name="dailyCap" value={repo.dailyCap} />
-          ) : null}
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <p className="text-[13px] font-semibold leading-5 tabular-nums">
+                {repo.dailyCap} a day
+              </p>
+              <p className="text-xs leading-4 text-muted-foreground">
+                Applies once you add your own key.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <Input
+                id={`cap-${repo.id}`}
+                name="dailyCap"
+                type="number"
+                min={limits.min}
+                max={limits.max}
+                defaultValue={repo.dailyCap}
+                className="w-24 tabular-nums"
+              />
+              <span className="text-xs leading-4 text-muted-foreground">
+                {limits.min}–{limits.max} reviews a day on your own keys.
+              </span>
+            </div>
+          )}
 
-          {/* outcome-language labels: "planner prompt" and "comma-separated
-                globs" name the system; the user wants to know what changes */}
-          <label className="block text-sm">
-            <span className="text-muted">Strictness</span>
-            <select
-              name="strictness"
-              defaultValue={repo.strictness}
-              className="mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-            >
-              {STRICTNESS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block text-sm">
-            <span className="text-muted">Ignore paths — files Patchter never reviews</span>
-            <Input
-              name="ignorePaths"
-              defaultValue={repo.ignorePaths.join(", ")}
-              placeholder="docs/**, *.md, fixtures/**"
-              className="mt-1.5 font-mono text-xs"
+          {/* The enforcer's number, not the repo row's: getQuotaStatus derives
+              the cap the same way dispatchOrBlock does, so a free-tier
+              installation whose repo says 50 shows 10 and says why. */}
+          <div className="mt-3 space-y-2">
+            <p className="text-xs leading-4 text-muted-foreground">
+              Effective today:{" "}
+              <span className="tabular-nums text-foreground">{quota.effectiveCap}</span> a day,{" "}
+              <span className="tabular-nums text-foreground">{quota.used}</span> used today
+            </p>
+            <QuotaMeter
+              used={quota.used}
+              limit={quota.effectiveCap}
+              tier={quota.tier}
+              className="max-w-[280px]"
             />
-          </label>
-
-          <label className="block text-sm">
-            <span className="text-muted">Custom instructions — extra rules for every review</span>
-            <textarea
-              name="customInstructions"
-              defaultValue={repo.customInstructions ?? ""}
-              rows={3}
-              placeholder="e.g. flag any new print() statements; tests required for all new public functions"
-              className="mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-            />
-          </label>
-
-          <div>
-            <label className="block text-sm" htmlFor={`cap-${repo.id}`}>
-              <span className="text-muted">Daily review cap</span>
-              <div className="mt-1.5 flex flex-wrap items-center gap-3">
-                {/* Free tier: the field is inert (dispatch enforces a flat 10
-                    per installation on hosted keys), so an editable input that
-                    saves with "Rules saved" lets the user set 100, be told it
-                    worked, and never learn that 10 is still in force. Show the
-                    number that will actually apply instead of accepting a lie. */}
-                <Input
-                  id={`cap-${repo.id}`}
-                  name="dailyCap"
-                  type="number"
-                  min={limits.min}
-                  max={limits.max}
-                  defaultValue={tier === "free" ? limits.freeTierCap : repo.dailyCap}
-                  disabled={tier === "free"}
-                  className="w-24 disabled:cursor-not-allowed disabled:opacity-60"
-                />
-                <span className="text-xs text-muted">
-                  {tier === "byok"
-                    ? `${limits.min}–${limits.max} reviews a day on your own keys.`
-                    : `The free tier allows ${limits.freeTierCap} a day per installation on Patchter's hosted keys — this setting starts applying once you add your own key.`}
-                </span>
-              </div>
-            </label>
-            {tier === "free" ? (
-              <p className="mt-2 text-xs text-muted">
-                Effective cap today: {limits.freeTierCap} a day.{" "}
-                <Link href="/dashboard/settings" className="text-accent hover:underline">
+            {quota.tier === "free" ? (
+              <p className="text-xs leading-4 text-muted-foreground">
+                Reviews count at dispatch, so a failing review still spends quota.{" "}
+                <Link
+                  href="/dashboard/settings"
+                  className="text-foreground underline-offset-4 hover:underline"
+                >
                   Add your own key to raise it
                 </Link>
               </p>
             ) : null}
           </div>
+        </div>
 
-          {error ? (
-            <Alert variant="destructive">
-              <AlertTitle>Could not save</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
+        {error ? (
+          <ErrorState
+            className="my-4"
+            cause="Rules could not be saved."
+            message={error}
+            action={
+              <Button type="submit" size="sm" variant="outline" disabled={pending}>
+                Try saving again
+              </Button>
+            }
+          />
+        ) : null}
 
-          {/* Sticky below lg: the stacked editor is taller than a half-screen, and the
-              primary action fell ~25px past the fold — the exact failure the
-              split pane was built to fix. At lg and above it is a normal block
-              inside the page flow. */}
-          <div className="sticky bottom-0 z-10 -mx-5 -mb-5 mt-2 flex flex-wrap items-center gap-3 rounded-b-xl border-t border-border bg-card/95 px-5 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 lg:static lg:mx-0 lg:mb-0 lg:mt-0 lg:rounded-none lg:border-t-0 lg:bg-transparent lg:px-0 lg:py-0">
+        {/* Shown only when dirty: an always-visible Save asserts there are
+            changes when there are none, and the primary action fell past the
+            fold on a half-screen. */}
+        {dirty || error ? (
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
             <Button type="submit" disabled={pending}>
               {pending ? (
                 <>
-                  <RotateCw size={13} className="animate-spin" /> Saving…
+                  <RotateCw aria-hidden className="size-3.5 animate-spin" /> Saving…
                 </>
               ) : (
                 <>
-                  <Save size={13} /> Save rules
+                  <Save aria-hidden className="size-3.5" /> Save rules
                 </>
               )}
             </Button>
-            {saved ? (
-              <span role="status" className="text-xs text-emerald-400">
-                Rules saved
-              </span>
-            ) : null}
+            <span role="status" className="text-xs leading-4 text-muted-foreground">
+              {pending ? "Saving…" : error ? "Not saved" : "Unsaved changes"}
+            </span>
           </div>
-        </form>
+        ) : null}
+      </form>
 
-        <div className="border-t border-border pt-4">
-          <p className="text-xs text-muted">Try a command on any pull request</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <CommandChip command="@patchter diagram" />
-            <CommandChip command="@patchter review" />
-          </div>
+      <div className="mt-6 max-w-[640px] space-y-2 border-t border-border pt-4">
+        <p className="text-xs font-medium leading-4 text-faint">PR commands</p>
+        <div className="flex flex-wrap gap-2">
+          <CommandChip command="@patchter diagram" />
+          <CommandChip command="@patchter review" />
         </div>
-      </CardContent>
-    </Card>
+        <p className="text-xs leading-4 text-muted-foreground">
+          Click a command to copy it, then paste it as a comment on any pull request in this
+          repository.
+        </p>
+      </div>
+    </div>
   );
 }
