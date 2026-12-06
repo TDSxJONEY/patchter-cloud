@@ -2,11 +2,8 @@
 
 /** Primary nav with active-route highlighting (client component: needs
  *  usePathname; the layout itself stays a server component for auth + data).
- *
- *  M2 hid "Repositories" behind a `routeReady: false` gate because the route
- *  did not exist yet and the nav must never ship a dead end. M3 ships
- *  /dashboard/repositories, so the gate comes off — the nav is exactly the four
- *  items the shell promises. */
+ *  The four items are the routes that exist today; each sets data-active so
+ *  the brand bar in the registry button lights on the left. */
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -15,7 +12,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui
 
 const NAV = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/dashboard/reviews", label: "Reviews", icon: History, exact: false },
+  { href: "/dashboard/reviews", label: "Runs", icon: History, exact: false },
   { href: "/dashboard/repositories", label: "Repositories", icon: FolderGit2, exact: false },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, exact: false },
 ] as const;

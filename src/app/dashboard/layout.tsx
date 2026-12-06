@@ -28,7 +28,6 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -150,7 +149,6 @@ export default async function DashboardLayout({
 
         <SidebarContent>
           <SidebarGroup>
-            <SidebarGroupLabel>Workspace</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarNav />
             </SidebarGroupContent>
@@ -178,9 +176,6 @@ export default async function DashboardLayout({
                     </Avatar>
                     <span className="grid flex-1 text-left text-sm leading-tight">
                       <span className="truncate font-semibold">{login}</span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        GitHub account
-                      </span>
                     </span>
                     <ChevronsUpDown className="ml-auto size-4" />
                   </SidebarMenuButton>
@@ -196,13 +191,10 @@ export default async function DashboardLayout({
                     Paste a command in any pull-request thread on a watched repository.
                   </p>
                   <DropdownMenuSeparator />
-                  {/* "Account" misnamed this destination: it opens Keys &
-                      quotas, not the user's profile — the one word guaranteed to
-                      send a user somewhere else. It now names where it goes. */}
                   <DropdownMenuItem asChild>
                     <Link href="/dashboard/settings" className="flex items-center gap-2">
                       <UserRound className="size-4" />
-                      Keys & quotas
+                      Settings
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
