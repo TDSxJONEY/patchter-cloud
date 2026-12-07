@@ -76,6 +76,10 @@ type Tab = (typeof TABS)[number];
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
 
+/** The fence shape Markdown actually renders: the reply window shows that
+ *  diagram itself, so the "Diagram" section below would duplicate it. */
+const RENDERED_MERMAID_FENCE = /```mermaid\s*\n[\s\S]*?```/;
+
 /** Extract the first ```mermaid fence from any text field (answers, summaries). */
 function extractMermaid(text: string): string | null {
   const match = text.match(/```mermaid\s*([\s\S]*?)```/);
@@ -106,7 +110,9 @@ function StepStatusIcon({ status }: { status: string }) {
 
 export function ReviewInspector({ review }: { review: InspectorReview }) {
   const [tab, setTab] = useState<Tab>("Output");
-  const mermaid = extractMermaid(JSON.stringify(review.trace ?? "") + (review.summary ?? ""));
+  const traceMermaid = extractMermaid(JSON.stringify(review.trace ?? ""));
+  const replyRendersDiagram = RENDERED_MERMAID_FENCE.test(review.summary ?? "");
+  const mermaid = replyRendersDiagram ? null : traceMermaid;
   const githubUrl = `https://github.com/${review.repoFullName}/pull/${review.prNumber}`;
   const duration =
     review.startedAt && review.finishedAt
