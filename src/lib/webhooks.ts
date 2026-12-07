@@ -113,7 +113,13 @@ async function handlePullRequest(
   });
   await prisma.review.update({ where: { id: review.id }, data: { jobId } });
 
-  return dispatchOrBlock({ jobId, installationId: installation.id, repo, review });
+  return dispatchOrBlock({
+    jobId,
+    installationId: installation.id,
+    appInstallationId: installation.appInstallationId,
+    repo,
+    review,
+  });
 }
 
 // --------------------------------------------------------------- issue_comment
@@ -239,7 +245,13 @@ async function handleIssueComment(
   });
   await prisma.review.update({ where: { id: review.id }, data: { jobId } });
 
-  return dispatchOrBlock({ jobId, installationId: installation.id, repo: repoRow, review });
+  return dispatchOrBlock({
+    jobId,
+    installationId: installation.id,
+    appInstallationId: installation.appInstallationId,
+    repo: repoRow,
+    review,
+  });
 }
 
 // ----------------------------------------------------- installation sync events
@@ -317,10 +329,11 @@ async function handleInstallationSync(
 async function dispatchOrBlock(params: {
   jobId: string;
   installationId: string;
+  appInstallationId: string;
   repo: { id: string; enabled: boolean; dailyCap: number };
   review: { id: string };
 }): Promise<{ handled: boolean; detail: string }> {
-  const { jobId, installationId, repo, review } = params;
+  const { jobId, installationId, appInstallationId, repo, review } = params;
   // Keys first, because the KEY SOURCE IS THE TIER: a stored LlmKey (BYOK)
   // unlocks the repo's own daily cap, while the beta-env fallback is the free
   // hosted tier — still dispatch-capable, so it never blocks, it only pins the
@@ -353,7 +366,7 @@ async function dispatchOrBlock(params: {
 
   if (dispatchEnabled()) {
     try {
-      await dispatchReviewJob({ jobId, installationId });
+      await dispatchReviewJob({ jobId, installationId: appInstallationId });
       await prisma.job.update({ where: { id: jobId }, data: { status: "dispatched" } });
       // Count the ATTEMPT against the daily quota here, not at callback: a
       // failing review (bad key, engine crash) must not be a free retry —

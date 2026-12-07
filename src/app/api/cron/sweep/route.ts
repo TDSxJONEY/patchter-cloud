@@ -32,17 +32,21 @@ export async function GET(request: Request): Promise<Response> {
     },
     take: BATCH,
     orderBy: { updatedAt: "asc" },
+    include: { installation: true },
   });
 
   const results: Array<{ jobId: string; outcome: string }> = [];
   for (const job of stuck) {
-    if (!job.installationId) {
+    if (!job.installation) {
       results.push({ jobId: job.id, outcome: "skipped: no installation" });
       continue;
     }
     try {
       if (dispatchEnabled()) {
-        await dispatchReviewJob({ jobId: job.id, installationId: job.installationId });
+        await dispatchReviewJob({
+          jobId: job.id,
+          installationId: job.installation.appInstallationId,
+        });
       }
       await prisma.job.update({
         where: { id: job.id },
