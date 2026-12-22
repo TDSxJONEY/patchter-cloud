@@ -41,6 +41,9 @@ export async function POST(request: Request): Promise<Response> {
     // A processing failure must still not make GitHub redeliver forever:
     // log loudly, ack with 500 semantics via detail, and let the sweeper retry.
     console.error(`[webhook] ${event} ${deliveryId} failed:`, error);
-    return Response.json({ ok: false, event, deliveryId, error: String(error) }, { status: 500 });
+    return Response.json(
+      { ok: false, event, deliveryId, error: "webhook processing failed" },
+      { status: 500 },
+    );
   }
 }

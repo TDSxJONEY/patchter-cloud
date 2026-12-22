@@ -26,6 +26,9 @@ type CallbackBody = {
   comment_id?: number;
 };
 
+const MAX_CALLBACK_BYTES = 2_000_000;
+const MAX_CALLBACK_TEXT = 20_000;
+
 function today(): Date {
   return new Date(new Date().toISOString().slice(0, 10));
 }
@@ -40,11 +43,36 @@ export async function POST(
     return Response.json({ error: "invalid job token" }, { status: 401 });
   }
 
+  const rawBody = await request.text();
+  if (Buffer.byteLength(rawBody, "utf8") > MAX_CALLBACK_BYTES) {
+    return Response.json({ error: "callback payload too large" }, { status: 413 });
+  }
+
   let body: CallbackBody;
   try {
-    body = (await request.json()) as CallbackBody;
+    const parsed = JSON.parse(rawBody) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return Response.json({ error: "callback body must be an object" }, { status: 400 });
+    }
+    body = parsed as CallbackBody;
   } catch {
     return Response.json({ error: "invalid JSON body" }, { status: 400 });
+  }
+  if (
+    (body.summary !== undefined && typeof body.summary !== "string") ||
+    (body.detail !== undefined && typeof body.detail !== "string") ||
+    (body.error !== undefined && typeof body.error !== "string") ||
+    (body.provider !== undefined && typeof body.provider !== "string")
+  ) {
+    return Response.json({ error: "callback text fields must be strings" }, { status: 400 });
+  }
+  if (
+    (body.summary?.length ?? 0) > MAX_CALLBACK_TEXT ||
+    (body.detail?.length ?? 0) > MAX_CALLBACK_TEXT ||
+    (body.error?.length ?? 0) > MAX_CALLBACK_TEXT ||
+    (body.provider?.length ?? 0) > 256
+  ) {
+    return Response.json({ error: "callback text field too large" }, { status: 413 });
   }
   const status = body.status ?? "failed";
   if (!["success", "partial", "failed"].includes(status)) {
