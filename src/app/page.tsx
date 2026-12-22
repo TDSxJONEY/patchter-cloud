@@ -29,7 +29,7 @@ export default async function LandingPage() {
           </Link>
           <nav className="flex items-center gap-6 text-sm">
             {NAV_LINKS.map((link) => (
-              <a key={link.href} href={link.href} className="text-muted hover:text-foreground">
+              <a key={link.href} href={link.href} className="text-muted-foreground hover:text-foreground">
                 {link.label}
               </a>
             ))}
@@ -41,7 +41,7 @@ export default async function LandingPage() {
             >
               <button
                 type="submit"
-                className="inline-flex h-8 items-center rounded-lg bg-accent px-3.5 text-xs font-semibold text-background hover:bg-accent-strong"
+                className="inline-flex h-8 items-center rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
               >
                 Get Started with GitHub
               </button>
@@ -53,13 +53,13 @@ export default async function LandingPage() {
       {/* hero = Preview anchor */}
       <section id="preview" className="mx-auto grid max-w-6xl gap-12 px-6 pb-16 pt-16 lg:grid-cols-2 lg:items-center scroll-mt-16">
         <div>
-          <p className="text-sm font-medium text-accent">Patchter Cloud</p>
+          <p className="text-sm font-medium text-brand">Patchter Cloud</p>
           <h1 className="mt-4 text-5xl font-bold leading-[1.05] tracking-tight">
             Autonomous PR reviews
             <br />
-            <span className="text-muted">that live in GitHub.</span>
+            <span className="text-muted-foreground">that live in GitHub.</span>
           </h1>
-          <p className="mt-6 max-w-md text-lg leading-8 text-muted">
+          <p className="mt-6 max-w-md text-lg leading-8 text-muted-foreground">
             An autonomous agent plans every review, fetches live data from your
             pull request, runs static analysis, recovers from its own failures —
             and answers questions in the thread.
@@ -67,7 +67,7 @@ export default async function LandingPage() {
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <a
               href="https://github.com/apps/patchter-review/installations/new"
-              className="inline-flex h-11 items-center rounded-lg bg-accent px-6 text-sm font-semibold text-background transition-colors hover:bg-accent-strong"
+              className="inline-flex h-11 items-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Install GitHub App
             </a>
@@ -79,13 +79,13 @@ export default async function LandingPage() {
             >
               <button
                 type="submit"
-                className="inline-flex h-11 items-center rounded-lg px-4 text-sm font-medium text-muted ring-1 ring-inset ring-border hover:bg-surface-raised hover:text-foreground"
+                className="inline-flex h-11 items-center rounded-lg px-4 text-sm font-medium text-muted-foreground ring-1 ring-inset ring-border hover:bg-surface-raised hover:text-foreground"
               >
                 Sign in to the dashboard
               </button>
             </form>
           </div>
-          <p className="mt-4 text-xs text-muted">
+          <p className="mt-4 text-xs text-muted-foreground">
             Free for public repositories · 10 reviews/day on Patchter&apos;s hosted keys ·
             bring your own key any time{" "}
             <a
@@ -130,9 +130,9 @@ export default async function LandingPage() {
               key={title}
               className="rounded-xl border border-border bg-surface p-6 transition-colors hover:border-accent/40"
             >
-              <Icon size={18} className="text-accent" />
+              <Icon size={18} className="text-brand" />
               <h3 className="mt-3 font-semibold">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-muted">{body}</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{body}</p>
             </div>
           ))}
         </div>
@@ -141,7 +141,7 @@ export default async function LandingPage() {
       {/* quickstart = How it works anchor */}
       <section id="how" className="mx-auto max-w-6xl px-6 pb-24 scroll-mt-16">
         <div className="rounded-xl border border-border bg-surface p-8">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
             Quickstart
           </h2>
           <div className="mt-6 grid gap-6 sm:grid-cols-3">
@@ -159,11 +159,11 @@ export default async function LandingPage() {
               ],
             ].map(([step, title, body]) => (
               <div key={step}>
-                <span className="flex h-7 w-7 items-center justify-center rounded-full border border-accent/40 text-xs font-semibold text-accent">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full border border-brand/40 text-xs font-semibold text-brand">
                   {step}
                 </span>
                 <h3 className="mt-3 text-sm font-semibold">{title}</h3>
-                <p className="mt-1 text-sm leading-6 text-muted">{body}</p>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">{body}</p>
               </div>
             ))}
           </div>
@@ -172,7 +172,7 @@ export default async function LandingPage() {
 
       {/* footer */}
       <footer className="border-t border-border px-6 py-8">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 text-xs text-muted">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
           <span>Patchter Cloud autonomous PR reviews</span>
           <div className="flex gap-5">
             <a href="#preview" className="hover:text-foreground">Preview</a>

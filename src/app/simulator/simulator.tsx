@@ -73,7 +73,7 @@ export function PrSimulator() {
         <span className="h-3 w-3 rounded-full bg-rose-500/80" />
         <span className="h-3 w-3 rounded-full bg-amber-400/80" />
         <span className="h-3 w-3 rounded-full bg-emerald-500/80" />
-        <span className="ml-3 truncate font-mono text-xs text-muted">
+        <span className="ml-3 truncate font-mono text-xs text-muted-foreground">
           TDSxJONEY/pr-playground#1 — demo: intentionally flawed sample code
         </span>
       </div>
@@ -89,7 +89,7 @@ export function PrSimulator() {
               "flex items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-medium transition-colors",
               tab === id
                 ? "bg-surface-raised text-foreground"
-                : "text-muted hover:text-foreground",
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             <Icon size={13} />
