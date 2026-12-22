@@ -117,6 +117,7 @@ async function handlePullRequest(
     jobId,
     installationId: installation.id,
     appInstallationId: installation.appInstallationId,
+    installationSuspended: installation.suspended,
     repo,
     review,
   });
@@ -249,6 +250,7 @@ async function handleIssueComment(
     jobId,
     installationId: installation.id,
     appInstallationId: installation.appInstallationId,
+    installationSuspended: installation.suspended,
     repo: repoRow,
     review,
   });
@@ -272,6 +274,10 @@ async function handleInstallationSync(
         where: { appInstallationId },
         data: { suspended: true },
       });
+      await prisma.repo.updateMany({
+        where: { installation: { appInstallationId } },
+        data: { enabled: false },
+      });
       return { handled: true, detail: `installation ${appInstallationId} suspended` };
     }
     if (action === "unsuspend") {
@@ -280,6 +286,25 @@ async function handleInstallationSync(
         data: { suspended: false },
       });
       return { handled: true, detail: `installation ${appInstallationId} unsuspended` };
+    }
+    if (action === "deleted") {
+      await prisma.installation.updateMany({
+        where: { appInstallationId },
+        data: { suspended: true },
+      });
+      await prisma.repo.updateMany({
+        where: { installation: { appInstallationId } },
+        data: { enabled: false },
+      });
+      return { handled: true, detail: `installation ${appInstallationId} deleted` };
+    }
+    if (action === "created") {
+      await prisma.installation.upsert({
+        where: { appInstallationId },
+        create: { appInstallationId, accountLogin: accountLogin(payload) },
+        update: { accountLogin: accountLogin(payload), suspended: false },
+      });
+      return { handled: true, detail: `installation ${appInstallationId} created` };
     }
     return { handled: true, detail: `installation action ${action} noted` };
   }
@@ -315,8 +340,9 @@ async function handleInstallationSync(
     for (const repo of repos) {
       const fullName = String(repo.full_name ?? repo.fullName ?? "");
       if (!fullName) continue;
-      await prisma.repo.deleteMany({
+      await prisma.repo.updateMany({
         where: { installationId: row.id, fullName },
+        data: { enabled: false },
       });
     }
     return { handled: true, detail: `${repos.length} repos removed` };
@@ -330,10 +356,11 @@ async function dispatchOrBlock(params: {
   jobId: string;
   installationId: string;
   appInstallationId: string;
+  installationSuspended: boolean;
   repo: { id: string; enabled: boolean; dailyCap: number };
   review: { id: string };
 }): Promise<{ handled: boolean; detail: string }> {
-  const { jobId, installationId, appInstallationId, repo, review } = params;
+  const { jobId, installationId, appInstallationId, installationSuspended, repo, review } = params;
   // Keys first, because the KEY SOURCE IS THE TIER: a stored LlmKey (BYOK)
   // unlocks the repo's own daily cap, while the beta-env fallback is the free
   // hosted tier — still dispatch-capable, so it never blocks, it only pins the
@@ -347,7 +374,9 @@ async function dispatchOrBlock(params: {
     `daily ${byok ? "" : "free-tier "}limit reached ` +
     `(${quota.used}/${quota.cap} reviews on ${byok ? "your own keys" : "hosted keys"}) — ` +
     `${byok ? "raise the daily cap in repository rules" : "add your own key in Settings for higher limits"}`;
-  const blockReason = !repo.enabled
+  const blockReason = installationSuspended
+    ? "GitHub App installation is suspended or deleted"
+    : !repo.enabled
     ? "repository is paused"
     : !quota.allowed
       ? quotaReason
