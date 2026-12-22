@@ -12,7 +12,7 @@
 import { prisma } from "./db";
 import { dispatchEnabled, dispatchReviewJob } from "./jobs";
 import { resolveLlmKeys } from "./byok";
-import { checkDailyQuota, effectiveDailyCap } from "./quota";
+import { checkDailyQuota, effectiveDailyCap, reserveDailyQuota } from "./quota";
 
 type Payload = Record<string, unknown>;
 
@@ -369,7 +369,10 @@ async function dispatchOrBlock(params: {
   const keys = repo.enabled ? await resolveLlmKeys(installationId) : { source: "none" as const };
   const byok = keys.source === "byok";
   const cap = effectiveDailyCap(byok, repo.dailyCap);
-  const quota = await checkDailyQuota(installationId, cap);
+  const quota =
+    !repo.enabled || keys.source === "none"
+      ? await checkDailyQuota(installationId, cap)
+      : await reserveDailyQuota(installationId, cap);
   const quotaReason =
     `daily ${byok ? "" : "free-tier "}limit reached ` +
     `(${quota.used}/${quota.cap} reviews on ${byok ? "your own keys" : "hosted keys"}) — ` +
@@ -397,23 +400,7 @@ async function dispatchOrBlock(params: {
     try {
       await dispatchReviewJob({ jobId, installationId: appInstallationId });
       await prisma.job.update({ where: { id: jobId }, data: { status: "dispatched" } });
-      // Count the ATTEMPT against the daily quota here, not at callback: a
-      // failing review (bad key, engine crash) must not be a free retry —
-      // money is spent on the attempt, whether or not it succeeds.
-      await prisma.usageEvent.upsert({
-        where: {
-          installationId_date: {
-            installationId,
-            date: new Date(new Date().toISOString().slice(0, 10)),
-          },
-        },
-        create: {
-          installationId,
-          date: new Date(new Date().toISOString().slice(0, 10)),
-          reviews: 1,
-        },
-        update: { reviews: { increment: 1 } },
-      });
+      // The slot was reserved before dispatch, so failed attempts still count.
       return { handled: true, detail: `job ${jobId} dispatched` };
     } catch (error) {
       await prisma.job.update({

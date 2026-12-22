@@ -56,3 +56,31 @@ export async function checkDailyQuota(
   const used = usage._sum.reviews ?? 0;
   return { allowed: used < dailyCap, used, cap: dailyCap };
 }
+
+/** Reserve one review slot atomically before dispatching compute. */
+export async function reserveDailyQuota(
+  installationId: string,
+  dailyCap: number,
+): Promise<{ allowed: boolean; used: number; cap: number }> {
+  const date = today();
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ reviews: number }[]>`
+      SELECT "reviews"
+      FROM "UsageEvent"
+      WHERE "installationId" = ${installationId} AND "date" = ${date}
+      FOR UPDATE
+    `;
+    const used = Number(rows[0]?.reviews ?? 0);
+    if (used >= dailyCap) return { allowed: false, used, cap: dailyCap };
+
+    if (rows.length === 0) {
+      await tx.usageEvent.create({ data: { installationId, date, reviews: 1 } });
+    } else {
+      await tx.usageEvent.update({
+        where: { installationId_date: { installationId, date } },
+        data: { reviews: { increment: 1 } },
+      });
+    }
+    return { allowed: true, used: used + 1, cap: dailyCap };
+  });
+}
