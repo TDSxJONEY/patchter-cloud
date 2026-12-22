@@ -36,15 +36,6 @@ export async function GET(
     return Response.json({ error: "invalid job token" }, { status: 401 });
   }
 
-  // Single-use: a conditional update makes replay a race with one winner.
-  const consumed = await prisma.job.updateMany({
-    where: { id: jobId, manifestConsumed: false },
-    data: { manifestConsumed: true, status: "running" },
-  });
-  if (consumed.count === 0) {
-    return Response.json({ error: "manifest already consumed" }, { status: 409 });
-  }
-
   const job = await prisma.job.findUnique({
     where: { id: jobId },
     include: { installation: true },
@@ -57,11 +48,30 @@ export async function GET(
   const repo = await prisma.repo.findFirst({
     where: { installationId: job.installation.id, fullName: job.repoFullName },
   });
+  if (!repo) {
+    await prisma.job.update({
+      where: { id: jobId },
+      data: { status: "failed", error: "repository configuration not found" },
+    });
+    return Response.json({ error: "repository configuration not found" }, { status: 409 });
+  }
 
   // Mint with the GITHUB installation id (on the relation), not the internal id.
   const { token: installationToken, expiresAt } = await mintInstallationToken(
     job.installation.appInstallationId,
   );
+
+  // Single-use: all fallible lookups and token minting happen before this
+  // conditional update. If GitHub is temporarily unavailable, the job stays
+  // dispatched and the sweeper can retry it instead of finding a fake running
+  // job that can never be claimed again.
+  const consumed = await prisma.job.updateMany({
+    where: { id: jobId, manifestConsumed: false, status: "dispatched" },
+    data: { manifestConsumed: true, status: "running" },
+  });
+  if (consumed.count === 0) {
+    return Response.json({ error: "manifest already consumed" }, { status: 409 });
+  }
 
   return Response.json({
     repo: job.repoFullName,

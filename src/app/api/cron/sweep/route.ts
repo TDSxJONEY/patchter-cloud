@@ -64,3 +64,7 @@ export async function GET(request: Request): Promise<Response> {
 
   return Response.json({ swept: results.length, results });
 }
+
+// The runner's scheduled workflow uses POST; keep GET for manual probes and
+// make both methods share the same authenticated implementation.
+export const POST = GET;
