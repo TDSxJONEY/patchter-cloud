@@ -98,18 +98,28 @@ export async function listInstallations(): Promise<
 export async function listUserInstallations(
   userAccessToken: string,
 ): Promise<Array<{ id: number; account: { login: string }; repository_selection: string }>> {
-  const response = await fetch(`${API_ROOT}/user/installations?per_page=100`, {
-    headers: { ...API_HEADERS, Authorization: `Bearer ${userAccessToken}` },
-  });
-  if (!response.ok) {
-    throw new GitHubAppError(`list user installations failed: ${response.status}`, response.status);
+  const installations: Array<{
+    id: number;
+    account: { login: string };
+    repository_selection: string;
+  }> = [];
+
+  for (let page = 1; ; page += 1) {
+    const response = await fetch(`${API_ROOT}/user/installations?per_page=100&page=${page}`, {
+      headers: { ...API_HEADERS, Authorization: `Bearer ${userAccessToken}` },
+    });
+    if (!response.ok) {
+      throw new GitHubAppError(`list user installations failed: ${response.status}`, response.status);
+    }
+    const data = (await response.json()) as {
+      installations?: Array<{
+        id: number;
+        account: { login: string };
+        repository_selection: string;
+      }>;
+    };
+    const pageInstallations = data.installations ?? [];
+    installations.push(...pageInstallations);
+    if (pageInstallations.length < 100) return installations;
   }
-  const data = (await response.json()) as {
-    installations?: Array<{
-      id: number;
-      account: { login: string };
-      repository_selection: string;
-    }>;
-  };
-  return data.installations ?? [];
 }
