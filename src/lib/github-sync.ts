@@ -26,11 +26,14 @@ export async function syncInstallationRepos(
   if (!installation) throw new Error("installation not found");
 
   const { token } = await mintInstallationToken(installation.appInstallationId);
-  const data = await githubApi<{
-    repositories: Array<{ full_name: string }>;
-  }>(token, "/installation/repositories?per_page=100");
-
-  const githubRepos = new Set(data.repositories.map((repo) => repo.full_name));
+  const githubRepos = new Set<string>();
+  for (let page = 1; ; page += 1) {
+    const data = await githubApi<{
+      repositories: Array<{ full_name: string }>;
+    }>(token, `/installation/repositories?per_page=100&page=${page}`);
+    for (const repo of data.repositories) githubRepos.add(repo.full_name);
+    if (data.repositories.length < 100) break;
+  }
 
   const existing = await prisma.repo.findMany({
     where: { installationId: installationRowId },
