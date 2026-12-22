@@ -1,6 +1,7 @@
 /** Dashboard read models. Server components only — these never ship to the client. */
 
 import { prisma } from "./db";
+import { requireUser } from "./access";
 import { DEFAULT_DAILY_CAP, effectiveDailyCap } from "./quota";
 import { matchesReviewFilter } from "./trigger-label";
 
@@ -20,7 +21,9 @@ export type DashboardReview = {
 };
 
 export async function listInstallationsWithRepos() {
+  const user = await requireUser();
   return prisma.installation.findMany({
+    where: { users: { some: { id: user.id } } },
     include: {
       repos: {
         include: { _count: { select: { pullRequests: true } } },
@@ -42,7 +45,9 @@ export async function listReviews(
   take = 50,
   query: ReviewQuery = {},
 ): Promise<DashboardReview[]> {
+  const user = await requireUser();
   const reviews = await prisma.review.findMany({
+    where: { pr: { repo: { installation: { users: { some: { id: user.id } } } } } },
     take,
     orderBy: { createdAt: "desc" },
     include: {
@@ -105,15 +110,31 @@ export async function getReviewTotals(): Promise<{
   prRuns: number;
   commandRuns: number;
 }> {
+  const user = await requireUser();
   const [runs, tokens, prRuns, findings] = await Promise.all([
-    prisma.review.count(),
-    prisma.review.aggregate({ _sum: { tokens: true } }),
-    prisma.review.count({ where: { trigger: "pr" } }),
+    prisma.review.count({
+      where: { pr: { repo: { installation: { users: { some: { id: user.id } } } } } },
+    }),
+    prisma.review.aggregate({
+      where: { pr: { repo: { installation: { users: { some: { id: user.id } } } } } },
+      _sum: { tokens: true },
+    }),
+    prisma.review.count({
+      where: {
+        trigger: "pr",
+        pr: { repo: { installation: { users: { some: { id: user.id } } } } },
+      },
+    }),
     prisma.$queryRaw<{ total: number }[]>`
       SELECT COALESCE(
         SUM(CASE WHEN jsonb_typeof(findings) = 'array' THEN jsonb_array_length(findings) ELSE 0 END),
         0
-      )::int AS total FROM "Review"
+      )::int AS total
+      FROM "Review" review
+      JOIN "PullRequest" pr ON pr.id = review."prId"
+      JOIN "Repo" repo ON repo.id = pr."repoId"
+      JOIN "_InstallationToUser" membership ON membership."A" = repo."installationId"
+      WHERE membership."B" = ${user.id}
     `,
   ]);
   return {
@@ -126,8 +147,12 @@ export async function getReviewTotals(): Promise<{
 }
 
 export async function getReviewDetail(id: string) {
-  const review = await prisma.review.findUnique({
-    where: { id },
+  const user = await requireUser();
+  const review = await prisma.review.findFirst({
+    where: {
+      id,
+      pr: { repo: { installation: { users: { some: { id: user.id } } } } },
+    },
     include: {
       pr: { include: { repo: { include: { installation: true } } } },
     },
@@ -140,23 +165,32 @@ export async function getReviewDetail(id: string) {
 }
 
 export async function getDashboardCounts() {
+  const user = await requireUser();
   const today = new Date(new Date().toISOString().slice(0, 10));
   const [installations, repos, activeRepos, reviews, findings, todayUsage, tiers] =
     await Promise.all([
-      prisma.installation.count(),
-      prisma.repo.count(),
+      prisma.installation.count({ where: { users: { some: { id: user.id } } } }),
+      prisma.repo.count({ where: { installation: { users: { some: { id: user.id } } } } }),
       // "Active repos" means enabled: a paused repo is not being reviewed, so
       // counting it as watched overstated the KPI the Overview leads with.
-      prisma.repo.count({ where: { enabled: true } }),
-      prisma.review.count(),
-      prisma.usageEvent.aggregate({ _sum: { reviews: true, tokens: true } }),
+      prisma.repo.count({
+        where: { enabled: true, installation: { users: { some: { id: user.id } } } },
+      }),
+      prisma.review.count({
+        where: { pr: { repo: { installation: { users: { some: { id: user.id } } } } } },
+      }),
       prisma.usageEvent.aggregate({
-        where: { date: today },
+        where: { installation: { users: { some: { id: user.id } } } },
+        _sum: { reviews: true, tokens: true },
+      }),
+      prisma.usageEvent.aggregate({
+        where: { date: today, installation: { users: { some: { id: user.id } } } },
         _sum: { reviews: true },
       }),
       // Tier evidence: does ANY installation carry its own key? That single
       // bit decides whether the Overview quotes the free cap or the BYOK cap.
       prisma.installation.findMany({
+        where: { users: { some: { id: user.id } } },
         select: {
           repos: { select: { dailyCap: true } },
           _count: { select: { llmKeys: true } },
@@ -201,7 +235,10 @@ export async function getDashboardCounts() {
 /** How many failed/blocked jobs exist in total? listRecentFailures caps the
  *  list, so the Overview needs the full count to disclose that cap honestly. */
 export async function countRecentFailures(): Promise<number> {
-  return prisma.job.count({ where: { status: "failed" } });
+  const user = await requireUser();
+  return prisma.job.count({
+    where: { status: "failed", installation: { users: { some: { id: user.id } } } },
+  });
 }
 
 /** One installation's quota state for the Settings page: which tier it is on,
@@ -220,16 +257,19 @@ export async function getQuotaStatus(installationId: string): Promise<{
   resetsAt: string;
   repos: Array<{ id: string; fullName: string; dailyCap: number; enabled: boolean }>;
 }> {
+  const user = await requireUser();
   const today = new Date(new Date().toISOString().slice(0, 10));
   const [keyCount, repos, usage] = await Promise.all([
-    prisma.llmKey.count({ where: { installationId } }),
+    prisma.llmKey.count({
+      where: { installationId, installation: { users: { some: { id: user.id } } } },
+    }),
     prisma.repo.findMany({
-      where: { installationId },
+      where: { installationId, installation: { users: { some: { id: user.id } } } },
       select: { id: true, fullName: true, dailyCap: true, enabled: true },
       orderBy: { fullName: "asc" },
     }),
     prisma.usageEvent.aggregate({
-      where: { installationId, date: today },
+      where: { installationId, date: today, installation: { users: { some: { id: user.id } } } },
       _sum: { reviews: true },
     }),
   ]);
@@ -257,8 +297,9 @@ export async function getQuotaStatus(installationId: string): Promise<{
  * back-pointer) so the dashboard can link straight to the failed run's detail
  * instead of dead-ending the user on a bare error line. */
 export async function listRecentFailures(take = 10) {
+  const user = await requireUser();
   const jobs = await prisma.job.findMany({
-    where: { status: "failed" },
+    where: { status: "failed", installation: { users: { some: { id: user.id } } } },
     take,
     orderBy: { updatedAt: "desc" },
     include: { installation: true },

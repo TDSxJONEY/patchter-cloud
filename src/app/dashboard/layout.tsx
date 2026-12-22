@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { ChevronsUpDown, LogOut, Plus, UserRound } from "lucide-react";
 import { auth, signOut } from "@/lib/auth";
+import { requireUser } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { installationKeyStatus } from "@/lib/byok";
 import { PatchMark } from "@/components/patch-mark";
@@ -48,7 +49,9 @@ export default async function DashboardLayout({
 }) {
   await io();
   const session = await auth();
+  const user = await requireUser();
   const installations = await prisma.installation.findMany({
+    where: { users: { some: { id: user.id } } },
     select: { id: true, appInstallationId: true, accountLogin: true, suspended: true },
     orderBy: { accountLogin: "asc" },
   });

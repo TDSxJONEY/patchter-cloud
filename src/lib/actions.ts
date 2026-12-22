@@ -3,6 +3,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "./db";
+import { requireInstallationAccess, requireRepoAccess } from "./access";
 import { removeInstallationKey } from "./byok";
 import { BYOK_DAILY_CAP_CEILING, MIN_DAILY_CAP } from "./quota";
 import type { SyncResult } from "./github-sync";
@@ -15,32 +16,12 @@ import type { SyncResult } from "./github-sync";
  *  syncUserAndInstallations performs, re-run on demand because a fresh install
  *  happens after the OAuth callback already returned. */
 export async function syncInstallationsAction(): Promise<void> {
-  const { auth } = await import("./auth");
-  const { syncUserAndInstallations } = await import("./auth-sync");
-  const session = await auth();
-  const user = session?.user;
-  if (!user?.githubUserId) {
-    // nothing to attach installations to; the layout's 0-install gate keeps
-    // the user on /onboarding rather than dropping them on an empty dashboard
-    revalidatePath("/dashboard");
-    return;
-  }
-  try {
-    await syncUserAndInstallations({
-      githubUserId: user.githubUserId,
-      login: user.login ?? "",
-    });
-  } catch (error) {
-    // A GitHub API failure here is expected (no install yet, or a slow App
-    // API). The onboarding form surfaces its own error; this just must not
-    // throw out of the action and leave the button spinning forever.
-    console.error("[onboarding] installation sync failed:", error);
-  }
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/repositories");
+  const { signIn } = await import("./auth");
+  await signIn("github", { redirectTo: "/dashboard" });
 }
 
 export async function toggleRepoEnabled(repoId: string, enabled: boolean): Promise<void> {
+  await requireRepoAccess(repoId);
   await prisma.repo.update({ where: { id: repoId }, data: { enabled } });
   // Both surfaces read repo state: the Overview's "Active repos" KPI and the
   // Repositories split pane. Revalidating only one leaves the other stale.
@@ -60,8 +41,9 @@ export async function syncReposAction(
   if (!installationId) {
     return { added: [], revoked: [], total: 0 };
   }
+  const installation = await requireInstallationAccess(installationId);
   const { syncInstallationRepos } = await import("./github-sync");
-  const result = await syncInstallationRepos(installationId);
+  const result = await syncInstallationRepos(installation.id);
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/repositories");
   return result;
@@ -84,6 +66,7 @@ export async function updateRepoRules(formData: FormData): Promise<void> {
     Math.min(BYOK_DAILY_CAP_CEILING, Number(formData.get("dailyCap") ?? 50) || 50),
   );
   if (!repoId) return;
+  await requireRepoAccess(repoId);
   await prisma.repo.update({
     where: { id: repoId },
     data: {
@@ -109,9 +92,10 @@ export async function saveAndVerifyLlmKeyForm(
   const installationId = String(formData.get("installationId") ?? "");
   const provider = String(formData.get("provider") ?? "") as "nvidia" | "openrouter";
   const apiKey = String(formData.get("apiKey") ?? "").trim();
-  if (!installationId || !apiKey) {
+  if (!installationId || !apiKey || !["nvidia", "openrouter"].includes(provider)) {
     return { ok: false, message: "installation and key are required" };
   }
+  await requireInstallationAccess(installationId);
   const { verifyProviderKey, saveInstallationKey } = await import("./byok");
   const verified = await verifyProviderKey(provider, apiKey);
   if (!verified.ok) {
@@ -125,7 +109,8 @@ export async function saveAndVerifyLlmKeyForm(
 export async function removeLlmKeyForm(formData: FormData): Promise<void> {
   const installationId = String(formData.get("installationId") ?? "");
   const provider = String(formData.get("provider") ?? "") as "nvidia" | "openrouter";
-  if (!installationId) return;
+  if (!installationId || !["nvidia", "openrouter"].includes(provider)) return;
+  await requireInstallationAccess(installationId);
   await removeInstallationKey(installationId, provider);
   revalidatePath("/dashboard/settings");
 }

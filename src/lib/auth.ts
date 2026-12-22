@@ -31,18 +31,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     authorized({ auth }) {
       return !!auth?.user;
     },
-    async signIn({ profile }) {
+    async signIn({ account, profile }) {
       const gh = profile as { id?: number; login?: string; avatar_url?: string };
       if (gh.id === undefined) return true; // no profile: let auth proceed, sync skips
+      const accessToken = account?.access_token;
+      if (!accessToken) {
+        console.error("[auth] GitHub OAuth access token missing; installations not synced");
+        return false;
+      }
       try {
         await syncUserAndInstallations({
           githubUserId: String(gh.id),
           login: gh.login ?? "",
           avatarUrl: gh.avatar_url,
+          accessToken,
         });
       } catch (error) {
-        // sync failure must never block login — the dashboard degrades to fewer rows
+        // Do not issue a session with stale or unknown installation ownership.
         console.error("[auth] installation sync failed:", error);
+        return false;
       }
       return true;
     },

@@ -9,12 +9,13 @@
  */
 
 import { prisma } from "./db";
-import { listInstallations } from "./github/app";
+import { listUserInstallations } from "./github/app";
 
 export async function syncUserAndInstallations(input: {
   githubUserId: string;
   login: string;
   avatarUrl?: string;
+  accessToken: string;
 }): Promise<void> {
   const user = await prisma.user.upsert({
     where: { githubUserId: input.githubUserId },
@@ -26,7 +27,8 @@ export async function syncUserAndInstallations(input: {
     update: { login: input.login, avatarUrl: input.avatarUrl ?? null },
   });
 
-  const installations = await listInstallations();
+  const installations = await listUserInstallations(input.accessToken);
+  const rows = [];
   for (const installation of installations) {
     const row = await prisma.installation.upsert({
       where: { appInstallationId: String(installation.id) },
@@ -36,9 +38,10 @@ export async function syncUserAndInstallations(input: {
       },
       update: { accountLogin: installation.account.login },
     });
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { installations: { connect: { id: row.id } } },
-    });
+    rows.push(row);
   }
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { installations: { set: rows.map((row) => ({ id: row.id })) } },
+  });
 }
