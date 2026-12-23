@@ -7,7 +7,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { ChevronsUpDown, LogOut, Plus, UserRound } from "lucide-react";
-import { auth, signOut } from "@/lib/auth";
+import { auth } from "@/lib/auth";
+import { signOutAction } from "@/lib/actions";
 import { requireUser } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { installationKeyStatus } from "@/lib/byok";
@@ -202,12 +203,7 @@ export default async function DashboardLayout({
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild onSelect={(event) => event.preventDefault()}>
-                    <form
-                      action={async () => {
-                        "use server";
-                        await signOut({ redirectTo: "/" });
-                      }}
-                    >
+                    <form action={signOutAction}>
                       <button
                         type="submit"
                         className="flex w-full items-center gap-2 text-left"

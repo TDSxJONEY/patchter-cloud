@@ -9,6 +9,11 @@ import { removeInstallationKey } from "./byok";
 import { BYOK_DAILY_CAP_CEILING, MIN_DAILY_CAP } from "./quota";
 import type { SyncResult } from "./github-sync";
 
+export async function signOutAction(): Promise<void> {
+  const { signOut } = await import("./auth");
+  await signOut({ redirectTo: "/" });
+}
+
 /** Onboarding's "I've connected — sync now".
  *
  *  With zero installations there is no installationId to sync repos FROM, so
