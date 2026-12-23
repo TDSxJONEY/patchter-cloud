@@ -56,7 +56,7 @@ const components = {
   ),
   li: ({ children }: { children?: ReactNode }) => <li className="text-sm">{children}</li>,
   a: ({ href, children }: { href?: string; children?: ReactNode }) => (
-    <a href={href} className="text-accent underline-offset-4 hover:underline" target="_blank" rel="noreferrer">
+    <a href={href} className="text-info underline-offset-4 hover:text-foreground hover:underline" target="_blank" rel="noreferrer">
       {children}
     </a>
   ),
