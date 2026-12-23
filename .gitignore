@@ -48,6 +48,7 @@ next-env.d.ts
 AGENTS.md
 CLAUDE.md
 MEMORY.md
+ARCHITECTURE_DIAGRAMS.md
 .learning/
 
 # --- milestone learning system (local-only drills) ---
