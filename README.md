@@ -1,36 +1,171 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Patchter Cloud
 
-## Getting Started
+Patchter Cloud is the web control plane for autonomous GitHub pull-request
+reviews. It receives GitHub webhooks, stores review state in Postgres, dispatches
+isolated jobs to `TDSxJONEY/patchter-runner`, and exposes results in a
+tenant-scoped dashboard.
 
-First, run the development server:
+## Architecture
+
+```text
+GitHub App webhook -> Patchter Cloud -> workflow_dispatch -> patchter-runner
+       ^                    ^                 |                  |
+       |                    |                 |                  v
+       +-- signed callback-+                 +------ Patchter engine
+```
+
+The Cloud app owns the GitHub App private key. The runner receives only a
+single-use, short-lived HMAC capability and a short-lived installation token.
+Dashboard reads and mutations are authorized through the signed-in user's
+installation membership.
+
+## Prerequisites
+
+- Node.js 24.x and npm 11.x
+- A Neon PostgreSQL database with pooled and direct connection URLs
+- A GitHub App installed on the repositories to review
+- The `TDSxJONEY/patchter-runner` repository configured with Actions secrets
+- A Vercel project or another Next.js 16-compatible deployment target
+
+## 1. Create the GitHub App
+
+Create or use a GitHub App with repository permissions for read-only metadata and
+contents, pull requests read/write, issues read/write for comment commands, and
+Actions read/write for workflow dispatch. Subscribe it to `Installation`, `Pull
+request`, and `Issue comment` events, enable user authorization during
+installation, and configure:
+
+- OAuth callback: `https://YOUR_DOMAIN/api/auth/callback/github`
+- Webhook URL: `https://YOUR_DOMAIN/api/webhooks/github`
+
+Generate an App private key and record the App ID, OAuth client ID/secret, and
+webhook secret. Install the App on the account or repositories to review. Users
+must sign in with the same GitHub App OAuth client so installation discovery is
+scoped to their account.
+
+## 2. Configure environment variables
+
+Copy `.env.example` to `.env.local` for local development. Never commit the
+resulting file or a private key.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Neon pooled runtime connection |
+| `DIRECT_URL` | Neon direct connection for migrations |
+| `AUTH_SECRET` | Auth.js session signing secret |
+| `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | GitHub App OAuth credentials |
+| `GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` | Server-side App identity |
+| `GITHUB_WEBHOOK_SECRET` | Webhook signature verification |
+| `APP_RUNNER_SECRET` | Shared HMAC secret with the runner repository |
+| `ENCRYPTION_KEY` | 32-byte hex key for BYOK encryption |
+| `RUNNER_REPO` / `RUNNER_WORKFLOW` | Runner repository and workflow file |
+| `APP_BASE_URL` | Public Cloud URL |
+
+Generate secrets with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))" # AUTH_SECRET
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"    # ENCRYPTION_KEY / runner secret
+```
+
+`PATCHER_BETA_NVIDIA_API_KEY` and `PATCHER_BETA_OPENROUTER_API_KEY` are
+optional fallback keys. Per-installation BYOK keys entered in Settings are
+encrypted at rest and take precedence.
+
+## 3. Install and migrate
+
+```bash
+npm ci
+npx prisma generate
+npx prisma migrate deploy
+npm run build
+```
+
+For local development:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`, install the GitHub App, return to onboarding, and
+press **I've connected — sync now**. The dashboard should then show selected
+repositories.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 4. Configure the runner
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+In `TDSxJONEY/patchter-runner`, configure:
 
-## Learn More
+| Secret | Value |
+| --- | --- |
+| `APP_BASE_URL` | Cloud URL without a trailing slash |
+| `APP_RUNNER_SECRET` | Exactly the same value as Cloud |
 
-To learn more about Next.js, take a look at the following resources:
+The workflow installs the Patchter engine and GitHub Actions from immutable
+commits. Review the SHA when upgrading the engine or workflow actions.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 5. Verify the deployment
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm audit --omit=dev
+npm run lint
+npx tsc --noEmit
+npm test
+npm run build
+```
 
-## Deploy on Vercel
+Then open a test pull request in an installed repository. Confirm that the
+webhook creates one review, the runner completes it, the callback updates the
+dashboard, and a repeated delivery does not duplicate the job.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The Playwright smoke suite runs against a local dev server by default. To run
+against a deployed environment, set `E2E_BASE_URL`. The tenant-boundary test
+also needs a seeded second-user storage state and a review ID owned by the first
+user:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+E2E_BASE_URL="https://YOUR_DOMAIN" \
+E2E_USER_B_STATE="e2e/.auth/user-b.json" \
+E2E_USER_A_REVIEW_ID="review-id-owned-by-user-a" \
+npm run test:e2e
+```
+
+The cross-user test must be required in CI after the fixture setup; it is
+intentionally skipped when those secrets are absent so local smoke tests do not
+depend on production accounts.
+
+## Security and operational notes
+
+- Never expose `GITHUB_APP_PRIVATE_KEY`, `APP_RUNNER_SECRET`, `ENCRYPTION_KEY`,
+  or provider keys to the browser or runner repository.
+- Keep `DATABASE_URL` pooled and `DIRECT_URL` direct; migrations need the latter.
+- The free hosted tier is capped per installation. BYOK raises the configured
+  cap but remains subject to repository and installation policy.
+- Suspended or removed installations are blocked and historical reviews remain
+  available to authorized users.
+- Rotate encryption keys through a planned re-encryption migration; changing
+  `ENCRYPTION_KEY` alone makes existing BYOK entries unreadable.
+
+## Troubleshooting
+
+**The dashboard redirects to onboarding:** the signed-in GitHub user has no
+synchronized installation membership. Install the App and press **I've connected
+— sync now**.
+
+**Webhooks return 401:** verify `GITHUB_WEBHOOK_SECRET` and that the deployment
+receives the raw request body unchanged.
+
+**Reviews remain queued:** verify `RUNNER_REPO`, `RUNNER_WORKFLOW`,
+`APP_BASE_URL`, both runner secrets, and that Actions are enabled.
+
+**Migrations fail:** use the direct Neon URL in `DIRECT_URL`; do not run DDL
+through the pooled runtime URL.
+
+## Development commands
+
+```bash
+npm run dev       # local Next.js server
+npm test          # Vitest suite
+npm run lint      # ESLint
+npx tsc --noEmit  # TypeScript check
+npm run build     # production build
+```
