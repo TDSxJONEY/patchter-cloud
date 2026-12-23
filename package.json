@@ -13,7 +13,9 @@
     "lint": "eslint",
     "postinstall": "prisma generate",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "e2e:seed": "tsx e2e/seed-tenant-fixtures.ts",
+    "e2e:auth": "tsx e2e/create-auth-states.ts"
   },
   "dependencies": {
     "@prisma/adapter-neon": "^7.10.1",

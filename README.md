@@ -133,6 +133,21 @@ The cross-user test must be required in CI after the fixture setup; it is
 intentionally skipped when those secrets are absent so local smoke tests do not
 depend on production accounts.
 
+For a disposable E2E database, seed the tenant fixtures before creating the two
+authenticated Playwright storage states:
+
+```bash
+E2E_DATABASE_URL="postgresql://..." npm run e2e:seed
+AUTH_SECRET="the same test secret used by the app" npm run e2e:auth
+E2E_USER_B_STATE="e2e/.auth/user-b.json" npm run test:e2e
+```
+
+The seed creates user A's installation, repository, pull request, and review,
+plus a separate user B installation. Set `E2E_USER_B_STATE` to user B's storage
+state and `E2E_USER_A_REVIEW_ID=e2e-review-user-a`; the test must render the
+not-found state for user B. The generated cookie states are ignored and must
+never be committed.
+
 ## Security and operational notes
 
 - Never expose `GITHUB_APP_PRIVATE_KEY`, `APP_RUNNER_SECRET`, `ENCRYPTION_KEY`,
