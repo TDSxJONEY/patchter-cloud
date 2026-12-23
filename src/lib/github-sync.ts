@@ -9,6 +9,7 @@
 
 import { prisma } from "./db";
 import { githubApi, mintInstallationToken } from "./github/app";
+import { isPublicRepository } from "./public-repository";
 
 export type SyncResult = {
   added: string[];
@@ -29,9 +30,11 @@ export async function syncInstallationRepos(
   const githubRepos = new Set<string>();
   for (let page = 1; ; page += 1) {
     const data = await githubApi<{
-      repositories: Array<{ full_name: string }>;
+      repositories: Array<{ full_name: string; private?: boolean; visibility?: string }>;
     }>(token, `/installation/repositories?per_page=100&page=${page}`);
-    for (const repo of data.repositories) githubRepos.add(repo.full_name);
+    for (const repo of data.repositories) {
+      if (isPublicRepository(repo)) githubRepos.add(repo.full_name);
+    }
     if (data.repositories.length < 100) break;
   }
 
@@ -44,11 +47,6 @@ export async function syncInstallationRepos(
   const added: string[] = [];
   for (const fullName of githubRepos) {
     if (existingByName.has(fullName)) {
-      // access still granted: re-enable if a previous sync deactivated it
-      const row = existingByName.get(fullName)!;
-      if (!row.enabled) {
-        await prisma.repo.update({ where: { id: row.id }, data: { enabled: true } });
-      }
       continue;
     }
     await prisma.repo.create({

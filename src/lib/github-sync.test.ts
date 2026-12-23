@@ -37,11 +37,11 @@ describe("installation repository sync", () => {
     mocks.githubApi
       .mockResolvedValueOnce({
         repositories: [
-          ...Array.from({ length: 99 }, (_, index) => ({ full_name: `org/repo-${index}` })),
-          { full_name: "org/keep" },
+          ...Array.from({ length: 99 }, (_, index) => ({ full_name: `org/repo-${index}`, private: false })),
+          { full_name: "org/keep", private: false },
         ],
       })
-      .mockResolvedValueOnce({ repositories: [{ full_name: "org/new" }] });
+      .mockResolvedValueOnce({ repositories: [{ full_name: "org/new", private: false }] });
   });
 
   it("paginates before deciding which repositories were revoked", async () => {
@@ -64,5 +64,26 @@ describe("installation repository sync", () => {
       where: { id: "repo-revoked" },
       data: { enabled: false },
     });
+  });
+
+  it("disables a public repository that became private and skips unknown visibility", async () => {
+    mocks.githubApi.mockReset().mockResolvedValue({ repositories: [
+      { full_name: "org/keep", private: true },
+      { full_name: "org/unknown" },
+      { full_name: "org/internal", private: false, visibility: "internal" },
+    ] });
+    const result = await syncInstallationRepos("installation-a");
+    expect(result.total).toBe(0);
+    expect(mocks.repoCreate).not.toHaveBeenCalled();
+    expect(mocks.repoUpdate).toHaveBeenCalledWith({
+      where: { id: "repo-keep" }, data: { enabled: false },
+    });
+  });
+
+  it("does not automatically resume a paused repository when it becomes public", async () => {
+    mocks.githubApi.mockReset().mockResolvedValue({ repositories: [{ full_name: "org/keep", private: false }] });
+    mocks.repoFindMany.mockResolvedValue([{ id: "repo-keep", fullName: "org/keep", enabled: false }]);
+    await syncInstallationRepos("installation-a");
+    expect(mocks.repoUpdate).not.toHaveBeenCalled();
   });
 });
