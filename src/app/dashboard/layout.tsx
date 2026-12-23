@@ -6,9 +6,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
-import { ChevronsUpDown, LogOut, Plus, UserRound } from "lucide-react";
+import { ChevronsUpDown, Plus, UserRound } from "lucide-react";
 import { auth } from "@/lib/auth";
-import { signOutAction } from "@/lib/actions";
 import { requireUser } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { installationKeyStatus } from "@/lib/byok";
@@ -40,6 +39,7 @@ import {
 } from "@/components/ui/sidebar";
 import { SidebarNav } from "./sidebar-nav";
 import { SidebarInsetHeader } from "./sidebar-inset-header";
+import { SignOutMenuItem } from "./sign-out-menu-item";
 
 const PR_COMMANDS = ["@patchter review", "@patchter diagram", "@patchter ask"] as const;
 
@@ -202,17 +202,7 @@ export default async function DashboardLayout({
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild onSelect={(event) => event.preventDefault()}>
-                    <form action={signOutAction}>
-                      <button
-                        type="submit"
-                        className="flex w-full items-center gap-2 text-left"
-                      >
-                        <LogOut className="size-4" />
-                        Sign out
-                      </button>
-                    </form>
-                  </DropdownMenuItem>
+                  <SignOutMenuItem />
                 </DropdownMenuContent>
               </DropdownMenu>
             </SidebarMenuItem>

@@ -24,26 +24,38 @@ test.describe("release-readiness smoke tests", () => {
     await expect(page).toHaveURL(/\/api\/auth\/signin/);
   });
 
-  test("sign out clears the session and protects dashboard routes", async ({ browser }) => {
+  test("avatar menu opens, navigates to Reviews, and signs out", async ({ browser }) => {
     const userAState = process.env.E2E_USER_A_STATE ?? "e2e/.auth/user-a.json";
     test.skip(!existsSync(userAState), "Run npm run e2e:seed and npm run e2e:auth first");
 
     const context = await browser.newContext({ storageState: userAState });
     const page = await context.newPage();
     await page.goto("/dashboard");
-    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
+    const accountMenu = page.locator('[data-slot="dropdown-menu-trigger"][aria-label="Account menu"]');
+    await expect(accountMenu).toBeVisible();
 
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await accountMenu.click();
+    await expect(accountMenu).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator('[data-slot="dropdown-menu-content"]')).toBeVisible();
+    await expect(page.getByText("Sign out", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Runs" }).click();
+    await expect(page).toHaveURL(/\/dashboard\/reviews$/);
+    await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible();
+
+    await accountMenu.click();
+    await expect(accountMenu).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator('[data-slot="dropdown-menu-content"]')).toBeVisible();
+    await page.getByText("Sign out", { exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
 
     const cookies = await context.cookies();
     expect(cookies.some((cookie) => cookie.name.includes("authjs.session-token"))).toBe(false);
 
-    await page.goto("/dashboard");
-    await expect(page).toHaveURL(/\/api\/auth\/signin/);
-    await page.goto("/onboarding");
-    await expect(page).toHaveURL(/\/api\/auth\/signin/);
+    const dashboardResponse = await context.request.get("/dashboard");
+    expect(dashboardResponse.url()).toMatch(/\/api\/auth\/signin/);
+    const onboardingResponse = await context.request.get("/onboarding");
+    expect(onboardingResponse.url()).toMatch(/\/api\/auth\/signin/);
     await context.close();
   });
 
