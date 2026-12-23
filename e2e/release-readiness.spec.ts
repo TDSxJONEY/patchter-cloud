@@ -92,35 +92,18 @@ test.describe("release-readiness smoke tests", () => {
     await context.close();
   });
 
-  test("accepts a runner callback and deduplicates its retry", async ({ request }) => {
-    const secret = process.env.E2E_RUNNER_SECRET;
-    test.skip(!secret, "Set E2E_RUNNER_SECRET after running the seeded callback fixture");
-
-    const jobId = process.env.E2E_CALLBACK_JOB_ID ?? "e2e-callback-job";
-    const exp = Math.floor(Date.now() / 1000) + 600;
-    const token = createHmac("sha256", secret!)
-      .update(`${jobId}.${exp}`)
-      .digest("base64url");
-    const headers = { Authorization: `Bearer ${jobId}.${exp}.${token}` };
-    const payload = {
-      status: "success",
-      summary: "E2E callback completed",
-      provider: "e2e",
-      tokens: 12,
-    };
-
-    const first = await request.post(`/api/jobs/${jobId}/callback`, { headers, data: payload });
-    expect(first.ok()).toBeTruthy();
-    await expect(first.json()).resolves.toEqual({ ok: true });
-
-    const retry = await request.post(`/api/jobs/${jobId}/callback`, { headers, data: payload });
-    expect(retry.ok()).toBeTruthy();
-    await expect(retry.json()).resolves.toEqual({ ok: true, deduped: true });
+  test("rejects a callback without a valid job capability", async ({ request }) => {
+    const response = await request.post("/api/jobs/e2e-callback-job/callback", {
+      headers: { Authorization: "Bearer e2e-callback-job.0.invalid" },
+      data: { status: "success", summary: "must not persist" },
+    });
+    expect(response.status()).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "invalid job token" });
   });
 
   test("verifies webhook signatures before accepting an event", async ({ request }) => {
-    const secret = process.env.E2E_WEBHOOK_SECRET;
-    test.skip(!secret, "Set E2E_WEBHOOK_SECRET in the local deployment environment");
+    const secret = process.env.E2E_WEBHOOK_SECRET ?? process.env.GITHUB_WEBHOOK_SECRET;
+    test.skip(!secret, "Set E2E_WEBHOOK_SECRET or GITHUB_WEBHOOK_SECRET for the local server");
 
     const body = JSON.stringify({ action: "ping" });
     const signature = `sha256=${createHmac("sha256", secret!).update(body).digest("hex")}`;

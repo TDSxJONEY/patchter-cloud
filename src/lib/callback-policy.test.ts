@@ -22,3 +22,33 @@ it("rejects results if a running review's repository became private", async () =
   expect(db.review.updateMany).not.toHaveBeenCalled();
   expect(db.usageEvent.upsert).not.toHaveBeenCalled();
 });
+
+it("persists a permitted callback once and deduplicates the retry", async () => {
+  const job = { id: "fixture-job", status: "running", installationId: "fixture-installation", updatedAt: new Date("2026-01-01T00:00:00Z") };
+  db.job.findUnique.mockResolvedValueOnce(job).mockResolvedValueOnce({ ...job, status: "completed" });
+  vi.mocked(requirePublicJob).mockResolvedValue(job as never);
+  db.$transaction.mockResolvedValue([]);
+  const exp = Math.floor(Date.now() / 1000) + 300;
+  const request = () => new Request("https://local.invalid/api/jobs/fixture-job/callback", {
+    method: "POST",
+    headers: { authorization: `Bearer fixture-job.${exp}.${signJobToken("fixture-job", exp)}` },
+    body: JSON.stringify({ status: "success", summary: "fixture review", tokens: 12 }),
+  });
+  const ctx = { params: Promise.resolve({ job_id: "fixture-job" }) };
+
+  const first = await POST(request(), ctx);
+  expect(first.status).toBe(200);
+  expect(await first.json()).toEqual({ ok: true });
+  expect(db.$transaction).toHaveBeenCalledTimes(1);
+  expect(db.review.updateMany).toHaveBeenCalledWith({
+    where: { jobId: "fixture-job" },
+    data: expect.objectContaining({ status: "success", summary: "fixture review", tokens: 12 }),
+  });
+  expect(db.usageEvent.upsert).toHaveBeenCalledTimes(1);
+
+  const retry = await POST(request(), ctx);
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toEqual({ ok: true, deduped: true });
+  expect(db.$transaction).toHaveBeenCalledTimes(1);
+  expect(db.usageEvent.upsert).toHaveBeenCalledTimes(1);
+});
