@@ -79,12 +79,24 @@ test.describe("first-use dashboard UI", () => {
 });
 
 test("landing journey is readable at 320, 768, and 1440px", async ({ page }) => {
+  test.setTimeout(60_000);
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
     await expect(page.getByText(/Public repositories only/).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Install GitHub App" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Quickstart" })).toBeVisible();
+    if (width === 320) {
+      const previewTabs = page.getByRole("tablist", { name: "Review preview" });
+      await previewTabs.getByRole("tab", { name: /diagram/i }).click();
+      await expect(previewTabs.getByRole("tab", { name: /diagram/i })).toHaveAttribute("aria-selected", "true");
+      await previewTabs.getByRole("tab", { name: /Q&A/ }).click();
+      await expect(previewTabs.getByRole("tab", { name: /Q&A/ })).toHaveAttribute("aria-selected", "true");
+      await previewTabs.getByRole("tab", { name: /PR review/ }).click();
+      await expect(previewTabs.getByRole("tab", { name: /PR review/ })).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("ArrowRight");
+      await expect(previewTabs.getByRole("tab", { name: /diagram/i })).toHaveAttribute("aria-selected", "true");
+    }
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `landing overflows at ${width}px`).toBeLessThanOrEqual(1);
   }

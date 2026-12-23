@@ -79,29 +79,46 @@ export function PrSimulator() {
       </div>
 
       {/* tabs */}
-      <div className="flex gap-1 border-b border-border px-3 pt-3">
+      <div role="tablist" aria-label="Review preview" className="grid grid-cols-3 gap-1 border-b border-border px-2 pt-3 sm:px-3">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`preview-${id}`}
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
+            onKeyDown={(event) => {
+              const index = TABS.findIndex((item) => item.id === id);
+              const next = event.key === "ArrowRight" ? (index + 1) % TABS.length
+                : event.key === "ArrowLeft" ? (index - 1 + TABS.length) % TABS.length
+                  : event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              setTab(TABS[next].id);
+              const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+              buttons?.[next]?.focus();
+            }}
             className={cn(
-              "flex items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-medium transition-colors",
+              "flex min-w-0 items-center justify-center gap-1.5 rounded-t-lg px-1 py-2 text-xs font-medium transition-colors sm:px-3",
               tab === id
                 ? "bg-surface-raised text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <Icon size={13} />
-            {label}
+            <Icon size={13} className="hidden shrink-0 sm:block" aria-hidden />
+            <span className="sm:hidden">{id === "review" ? "PR review" : id === "diagram" ? "Diagram" : "Q&A"}</span>
+            <span className="hidden sm:inline">{label}</span>
           </button>
         ))}
       </div>
 
       {/* body — fixed height with internal scroll so all 3 tab states fit the viewport */}
-      <div className="max-h-[560px] min-h-96 overflow-y-auto bg-background p-5">
+      <div id={`preview-${tab}`} role="tabpanel" className="max-h-[560px] min-h-96 overflow-y-auto bg-background p-3 sm:p-5">
         {tab === "review" && (
           <div className="rounded-lg border border-border bg-surface p-4">
+            <p className="text-xs text-muted-foreground sm:hidden">Scroll tables sideways to see every column.</p>
             <Markdown content={STICKY_REVIEW} className="text-xs" />
           </div>
         )}
