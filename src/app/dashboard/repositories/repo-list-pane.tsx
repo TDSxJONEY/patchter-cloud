@@ -45,7 +45,7 @@ export function RepoListPane({
   }, [repos, query]);
 
   return (
-    <div className="border-b border-border pb-4 md:border-b-0 md:border-r md:pb-0 md:pr-6">
+    <div className="border-b border-border pb-4 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6">
       <div className="relative">
         <Search
           size={14}

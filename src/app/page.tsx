@@ -22,12 +22,12 @@ export default async function LandingPage() {
     <main className="min-h-screen bg-background text-foreground">
       {/* top navbar */}
       <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
             <PatchMark size={17} />
             Patchter Cloud
           </Link>
-          <nav className="flex items-center gap-6 text-sm">
+          <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-3 text-sm sm:gap-6">
             {NAV_LINKS.map((link) => (
               <a key={link.href} href={link.href} className="text-muted-foreground hover:text-foreground">
                 {link.label}
@@ -43,7 +43,7 @@ export default async function LandingPage() {
                 type="submit"
                 className="inline-flex h-8 items-center rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
               >
-                Get Started with GitHub
+                Sign in
               </button>
             </form>
           </nav>
@@ -51,10 +51,10 @@ export default async function LandingPage() {
       </header>
 
       {/* hero = Preview anchor */}
-      <section id="preview" className="mx-auto grid max-w-6xl gap-12 px-6 pb-16 pt-16 lg:grid-cols-2 lg:items-center scroll-mt-16">
+      <section id="preview" className="mx-auto grid max-w-6xl gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-2 lg:items-center scroll-mt-16">
         <div>
           <p className="text-sm font-medium text-brand">Patchter Cloud</p>
-          <h1 className="mt-4 text-5xl font-bold leading-[1.05] tracking-tight">
+          <h1 className="mt-4 text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">
             Autonomous PR reviews
             <br />
             <span className="text-muted-foreground">that live in GitHub.</span>
@@ -64,6 +64,7 @@ export default async function LandingPage() {
             pull request, runs static analysis, recovers from its own failures —
             and answers questions in the thread.
           </p>
+          <p className="mt-5 max-w-md text-sm text-muted-foreground">Install on public repositories, sign in to sync, then open a pull request for your first review.</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <a
               href="https://github.com/apps/patchter-review/installations/new"
@@ -86,7 +87,7 @@ export default async function LandingPage() {
             </form>
           </div>
           <p className="mt-4 text-xs text-muted-foreground">
-            Free for public repositories · 10 reviews/day on Patchter&apos;s hosted keys ·
+            Public repositories only · 10 reviews per installation per day on Patchter&apos;s hosted keys ·
             bring your own key any time{" "}
             <a
               className="underline"
@@ -146,16 +147,16 @@ export default async function LandingPage() {
           </h2>
           <div className="mt-6 grid gap-6 sm:grid-cols-3">
             {[
-              ["1", "Install the GitHub App", "Authorize on your account, pick the repos to review."],
+              ["1", "Install on public repositories", "Authorize the GitHub App and select the public repositories you want reviewed. Private repositories are not supported."],
               [
                 "2",
-                "Open a pull request",
-                "Reviews are free out of the box: 10/day on Patchter's hosted keys. Add your own key in Settings for 50–100.",
+                "Sign in and sync",
+                "Sign in with GitHub. If your repositories do not appear, use Sync on the onboarding page. Check they are active in Repositories.",
               ],
               [
                 "3",
-                "Ask in the thread",
-                "The review lands as one sticky comment; @patchter answers follow-up questions right there.",
+                "Open a pull request",
+                "Open a PR on an active public repository. Patchter posts one review comment. Use @patchter review or ask a follow-up in the thread.",
               ],
             ].map(([step, title, body]) => (
               <div key={step}>

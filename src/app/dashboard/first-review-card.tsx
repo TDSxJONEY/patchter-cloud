@@ -128,7 +128,7 @@ export function FirstReviewCard({
               <>
                 <p className="text-[13px] leading-5 text-foreground">Enable a repository</p>
                 <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                  Patchter only reviews repositories you turned on.
+                  Patchter reviews active public repositories only. Select a public repository in GitHub App settings, then sync it here.
                 </p>
                 <Button asChild variant="outline" size="sm" className="mt-2">
                   <Link href="/dashboard/repositories">Choose repositories</Link>
@@ -142,8 +142,7 @@ export function FirstReviewCard({
           <StepMarker done={false} />
           <div className="min-w-0 flex-1">
             <p className="text-[13px] leading-5 text-foreground">
-              Open a pull request, or comment <span className="font-mono">@patchter review</span> in
-              any PR thread
+              Open a pull request on an active public repository, or comment <span className="font-mono">@patchter review</span> in its PR thread
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <CommandChip command="@patchter review" />

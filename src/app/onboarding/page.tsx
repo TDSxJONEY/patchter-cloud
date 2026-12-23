@@ -31,11 +31,10 @@ export default function OnboardingPage() {
         <Card>
           <CardContent className="space-y-6 px-6 py-7">
             <div>
-              <h1 className="text-2xl font-bold">Connect GitHub App & select repositories</h1>
+              <h1 className="text-2xl font-bold">Connect the GitHub App</h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                Authorize the GitHub App on your account and pick the repositories to review.
-                That is the only setup step — Patchter reviews every new pull request on those
-                repositories immediately.
+                Install Patchter on your GitHub account and select public repositories.
+                Private repositories are not supported. Then return here and sync your installation.
               </p>
             </div>
 
@@ -50,11 +49,12 @@ export default function OnboardingPage() {
             </div>
 
             <div className="rounded-lg border border-border bg-surface-raised px-4 py-3 text-sm">
-              <p className="font-medium">Reviews work right away</p>
+              <p className="font-medium">What happens next</p>
               <p className="mt-1 text-muted-foreground">
-                {FREE_TIER_DAILY_CAP} free reviews per installation per day run on
-                Patchter&apos;s hosted keys — no API key needed. Bring your own key later in
-                Settings to raise that to up to {BYOK_DAILY_CAP_CEILING} a day.
+                Check that your repository is active in Repositories, then open a pull request.
+                Patchter reviews new PRs on active public repositories using hosted keys: up to
+                {" "}{FREE_TIER_DAILY_CAP} reviews per installation per day. No API key is needed.
+                You can add your own key in Settings later for up to {BYOK_DAILY_CAP_CEILING} a day.
               </p>
             </div>
           </CardContent>

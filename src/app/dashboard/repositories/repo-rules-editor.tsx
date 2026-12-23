@@ -188,13 +188,14 @@ export function RepoRulesEditor({
         {/* outcome-language labels: "planner prompt" and "comma-separated
             globs" name the system; the user wants to know what changes */}
         <div className="space-y-1 py-4">
-          <label className="block">
+          <label className="block" htmlFor={`strictness-${repo.id}`}>
             <span className="text-[13px] leading-5 text-foreground">Strictness</span>
             <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
               What Patchter flags in a pull request.
             </span>
           </label>
           <select
+            id={`strictness-${repo.id}`}
             name="strictness"
             defaultValue={repo.strictness}
             className="mt-2 h-8 w-full rounded-md border border-input bg-transparent px-2.5 text-[13px] leading-5"

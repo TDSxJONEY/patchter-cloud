@@ -3,7 +3,7 @@
  *  The old rules editor lived in a Sheet on /dashboard, which is exactly what
  *  clipped the Save button on a half-screen. This route keeps the list on the
  *  left and the editor on the right so both are always visible and reachable:
- *  at >=768px they sit side by side, below that they stack with the list above
+ *  at >=1024px they sit side by side, below that they stack with the list above
  *  the detail (the detail is NOT sticky — a sticky pane on a short screen
  *  hides the list behind it and re-creates the original problem).
  *
@@ -15,7 +15,6 @@
  *  applies, instead of the raw cap column on the repo row.
  */
 
-import { prisma } from "@/lib/db";
 import { getQuotaStatus, listInstallationsWithRepos } from "@/lib/queries";
 import {
   BYOK_DAILY_CAP_CEILING,
@@ -44,7 +43,7 @@ export default async function RepositoriesPage({
     return (
       <div className="max-w-[640px] rounded-lg border border-border">
         <EmptyState
-          title="No GitHub installation yet, so there is no repository to configure. Install Patchter on your account, then sign in again — your repositories appear here and start reviewing automatically."
+          title="No GitHub installation yet. Install Patchter on your account, select public repositories, then sign in and sync to configure them."
           action={
             <Button asChild>
               <a href={INSTALL_URL} target="_blank" rel="noreferrer">
@@ -68,19 +67,13 @@ export default async function RepositoriesPage({
   );
   const selected = repos.find((repo) => repo.id === selectedId) ?? repos[0] ?? null;
 
-  // Tier is a property of the INSTALLATION, not the repo: one LlmKey row lifts
-  // the whole account off the flat free cap.
-  const installationIds = installations.map((installation) => installation.id);
-  const keysStored = await prisma.llmKey.count({ where: { installationId: { in: installationIds } } });
-  const tier = keysStored > 0 ? "byok" : "free";
-
   if (repos.length === 0) {
     // The selected repo's own installation drives the Sync / Manage targets
     const emptyInstallation = installations[0];
     return (
       <div className="max-w-[640px] rounded-lg border border-border">
         <EmptyState
-          title="No repositories selected. Add repositories in your GitHub App settings, then run Sync repos — they appear here with their review rules."
+          title="No public repositories selected. Add public repositories in your GitHub App settings, then run Sync repos. Private repositories are not supported."
           action={
             <div className="flex flex-wrap items-center gap-2">
               <SyncReposButton installationId={emptyInstallation.id} />
@@ -115,6 +108,7 @@ export default async function RepositoriesPage({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+        <p className="mr-auto text-xs text-muted-foreground">Public repositories only. Private repositories are excluded from sync and reviews.</p>
         <SyncReposButton installationId={selectedInstallation.id} />
         <Button variant="outline" size="sm" asChild>
           <a
@@ -128,7 +122,7 @@ export default async function RepositoriesPage({
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] md:gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-8">
         <RepoListPane repos={repos} selectedId={selected.id} />
         {selected ? (
           // key resets the form's uncontrolled fields on selection change —
@@ -145,7 +139,7 @@ export default async function RepositoriesPage({
               ignorePaths: selected.ignorePaths,
               customInstructions: selected.customInstructions,
             }}
-            tier={tier}
+            tier={quota.tier}
             limits={{
               min: MIN_DAILY_CAP,
               max: BYOK_DAILY_CAP_CEILING,
