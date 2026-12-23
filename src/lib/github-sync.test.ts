@@ -37,11 +37,11 @@ describe("installation repository sync", () => {
     mocks.githubApi
       .mockResolvedValueOnce({
         repositories: [
-          ...Array.from({ length: 99 }, (_, index) => ({ full_name: `org/repo-${index}`, private: false })),
-          { full_name: "org/keep", private: false },
+          ...Array.from({ length: 99 }, (_, index) => ({ full_name: `org/repo-${index}`, private: false, visibility: "public" })),
+          { full_name: "org/keep", private: false, visibility: "public" },
         ],
       })
-      .mockResolvedValueOnce({ repositories: [{ full_name: "org/new", private: false }] });
+      .mockResolvedValueOnce({ repositories: [{ full_name: "org/new", private: false, visibility: "public" }] });
   });
 
   it("paginates before deciding which repositories were revoked", async () => {
@@ -81,7 +81,7 @@ describe("installation repository sync", () => {
   });
 
   it("does not automatically resume a paused repository when it becomes public", async () => {
-    mocks.githubApi.mockReset().mockResolvedValue({ repositories: [{ full_name: "org/keep", private: false }] });
+    mocks.githubApi.mockReset().mockResolvedValue({ repositories: [{ full_name: "org/keep", private: false, visibility: "public" }] });
     mocks.repoFindMany.mockResolvedValue([{ id: "repo-keep", fullName: "org/keep", enabled: false }]);
     await syncInstallationRepos("installation-a");
     expect(mocks.repoUpdate).not.toHaveBeenCalled();

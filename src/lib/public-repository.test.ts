@@ -10,11 +10,11 @@ describe("public repository policy", () => {
     "denies private, unknown or contradictory metadata %o", (repo) => {
       expect(isPublicRepository(repo)).toBe(false);
     });
-  it.each([{ private: false }, { private: false, visibility: "public" }])(
+  it.each([{ private: false, visibility: "public" }])(
     "accepts explicit public metadata %o", (repo) => expect(isPublicRepository(repo)).toBe(true));
   it("checks current visibility again instead of caching a previous decision", async () => {
     vi.mocked(mintInstallationToken).mockResolvedValue({ token: "metadata", expiresAt: new Date() });
-    vi.mocked(githubApi).mockResolvedValueOnce({ full_name: "owner/repo", private: false })
+    vi.mocked(githubApi).mockResolvedValueOnce({ full_name: "owner/repo", private: false, visibility: "public" })
       .mockResolvedValueOnce({ full_name: "owner/repo", private: true });
     await requirePublicRepository("31", "owner/repo");
     await expect(requirePublicRepository("31", "owner/repo")).rejects.toThrow(RepositoryPolicyError);

@@ -9,8 +9,7 @@ export class RepositoryPolicyError extends Error {
 export function isPublicRepository(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   const repo = value as Record<string, unknown>;
-  return repo.private === false &&
-    (repo.visibility === undefined || repo.visibility === "public");
+  return repo.private === false && repo.visibility === "public";
 }
 
 export async function requirePublicRepository(installationId: string, fullName: string) {
