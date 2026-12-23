@@ -3,6 +3,7 @@
 import { prisma } from "./db";
 import { requireUser } from "./access";
 import { DEFAULT_DAILY_CAP, effectiveDailyCap } from "./quota";
+import { dashboardQuotaLimit } from "./dashboard-quota";
 import { matchesReviewFilter } from "./trigger-label";
 
 export type DashboardReview = {
@@ -205,14 +206,7 @@ export async function getDashboardCounts() {
   // the account-wide roll-up the Overview quotes, and the caption says the cap
   // is "per installation daily" so the arithmetic stays explainable.
   const todayReviews = todayUsage._sum.reviews ?? 0;
-  const byok = tiers.some((installation) => installation._count.llmKeys > 0);
-  const repoCaps = tiers.flatMap((installation) =>
-    installation.repos.map((repo) => repo.dailyCap),
-  );
-  const perInstallationCap = byok
-    ? effectiveDailyCap(true, repoCaps.length ? Math.max(...repoCaps) : DEFAULT_DAILY_CAP)
-    : effectiveDailyCap(false, DEFAULT_DAILY_CAP);
-  const effectiveCap = perInstallationCap * Math.max(installations, 1);
+  const { effectiveCap, tier } = dashboardQuotaLimit(tiers);
 
   return {
     installations,
@@ -227,7 +221,7 @@ export async function getDashboardCounts() {
     quota: {
       todayReviews,
       effectiveCap,
-      tier: byok ? ("byok" as const) : ("free" as const),
+      tier,
     },
   };
 }

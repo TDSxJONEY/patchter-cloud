@@ -70,10 +70,16 @@ export default async function DashboardPage() {
     {
       label: "Reviews today",
       value: todayReviews.toLocaleString(),
-      caption: `of ${effectiveCap.toLocaleString()}`,
+      caption: effectiveCap === null ? "used across installations" : `of ${effectiveCap.toLocaleString()}`,
       meter: (
         <div className="space-y-1.5">
-          <QuotaMeter used={todayReviews} limit={effectiveCap} tier={tier} />
+          {effectiveCap !== null && tier !== "mixed" ? (
+            <QuotaMeter used={todayReviews} limit={effectiveCap} tier={tier} />
+          ) : (
+            <Link href="/dashboard/settings#usage-quotas" className="text-xs text-muted-foreground underline-offset-4 hover:underline">
+              View limits for each installation
+            </Link>
+          )}
           {tier === "free" ? (
             <Link
               href="/dashboard/settings"
