@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "./db";
 import { requireInstallationAccess, requireRepoAccess } from "./access";
+import { requirePublicRepository } from "./public-repository";
 import { removeInstallationKey } from "./byok";
 import { BYOK_DAILY_CAP_CEILING, MIN_DAILY_CAP } from "./quota";
 import type { SyncResult } from "./github-sync";
@@ -21,7 +22,8 @@ export async function syncInstallationsAction(): Promise<void> {
 }
 
 export async function toggleRepoEnabled(repoId: string, enabled: boolean): Promise<void> {
-  await requireRepoAccess(repoId);
+  const repo = await requireRepoAccess(repoId);
+  if (enabled) await requirePublicRepository(repo.installation.appInstallationId, repo.fullName);
   await prisma.repo.update({ where: { id: repoId }, data: { enabled } });
   // Both surfaces read repo state: the Overview's "Active repos" KPI and the
   // Repositories split pane. Revalidating only one leaves the other stale.

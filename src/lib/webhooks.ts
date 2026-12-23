@@ -13,6 +13,7 @@ import { prisma } from "./db";
 import { dispatchEnabled, dispatchReviewJob } from "./jobs";
 import { resolveLlmKeys } from "./byok";
 import { checkDailyQuota, effectiveDailyCap, reserveDailyQuota } from "./quota";
+import { isPublicRepository, PUBLIC_ONLY, requirePublicRepository } from "./public-repository";
 
 type Payload = Record<string, unknown>;
 
@@ -27,6 +28,36 @@ export async function processWebhookEvent(
   payload: Payload,
   deliveryId: string,
 ): Promise<{ handled: boolean; detail: string }> {
+  if (["pull_request", "issue_comment", "repository"].includes(event)) {
+    const repo = payload.repository as Payload | undefined;
+    const installation = payload.installation as Payload | undefined;
+    const fullName = typeof repo?.full_name === "string" ? repo.full_name : "";
+    const appInstallationId = String(installation?.id ?? "");
+    try {
+      if (!isPublicRepository(repo) || !fullName || !appInstallationId) throw new Error();
+      await requirePublicRepository(appInstallationId, fullName);
+    } catch {
+      if (fullName && appInstallationId) {
+        await prisma.repo.updateMany({
+          where: { fullName, installation: { appInstallationId } }, data: { enabled: false },
+        });
+        const jobs = await prisma.job.findMany({
+          where: { repoFullName: fullName, installation: { appInstallationId },
+            status: { in: ["queued", "dispatched", "running"] } }, select: { id: true },
+        });
+        await prisma.$transaction([
+          prisma.job.updateMany({ where: { id: { in: jobs.map(j => j.id) },
+            status: { in: ["queued", "dispatched", "running"] } },
+            data: { status: "failed", error: PUBLIC_ONLY } }),
+          prisma.review.updateMany({ where: { jobId: { in: jobs.map(j => j.id) },
+            status: { in: ["queued", "running"] } },
+            data: { status: "failed", error: PUBLIC_ONLY, finishedAt: new Date() } }),
+        ]);
+      }
+      return { handled: true, detail: PUBLIC_ONLY };
+    }
+    if (event === "repository") return { handled: true, detail: "public repository verified" };
+  }
   if (event === "pull_request") {
     return handlePullRequest(event, payload, deliveryId);
   }
@@ -325,6 +356,20 @@ async function handleInstallationSync(
     for (const repo of repos) {
       const fullName = String(repo.full_name ?? repo.fullName ?? "");
       if (!fullName) continue;
+      if (!isPublicRepository(repo)) {
+        await prisma.repo.updateMany({
+          where: { installationId: row.id, fullName }, data: { enabled: false },
+        });
+        continue;
+      }
+      try {
+        await requirePublicRepository(appInstallationId, fullName);
+      } catch {
+        await prisma.repo.updateMany({
+          where: { installationId: row.id, fullName }, data: { enabled: false },
+        });
+        continue;
+      }
       await prisma.repo.upsert({
         where: { installationId_fullName: { installationId: row.id, fullName } },
         create: { installationId: row.id, fullName },

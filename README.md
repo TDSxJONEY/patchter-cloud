@@ -163,6 +163,18 @@ never be committed.
 
 ## Security and operational notes
 
+Only verified public repositories are supported. Sync excludes private,
+internal and unknown repositories. Webhooks reject them before storing PR or
+comment content. Dispatch, retry, manifest and callback processing recheck
+current GitHub metadata. Failed verification stops work without releasing
+keys or accepting a review result. Enabling a repository also requires a
+current public check. Previously blocked repositories need explicit re-enabling.
+
+The runner additionally checks visibility during review processing. Repository
+visibility changes cannot recall information already sent to a model or make
+a GitHub metadata check atomic with a later operation. Do not grant private
+repository access to this deployment.
+
 - Keep the App private key and encryption key in Cloud. Store the shared
   runner secret in Cloud and Actions secrets. Never put credentials in
   workflow inputs, repository files or browser code.

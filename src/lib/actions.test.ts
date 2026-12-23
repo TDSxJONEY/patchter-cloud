@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { requirePublicRepository } from "./public-repository";
+vi.mock("./public-repository", () => ({ requirePublicRepository: vi.fn() }));
 import {
   removeLlmKeyForm,
   saveAndVerifyLlmKeyForm,
@@ -32,7 +34,10 @@ describe("dashboard mutation authorization", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requireInstallationAccess.mockResolvedValue({ id: "installation-a" });
-    mocks.requireRepoAccess.mockResolvedValue({ id: "repo-a" });
+    mocks.requireRepoAccess.mockResolvedValue({
+      id: "repo-a", fullName: "owner/repo", installation: { appInstallationId: "31" },
+    });
+    vi.mocked(requirePublicRepository).mockReset();
     mocks.verifyProviderKey.mockResolvedValue({ ok: true });
   });
 
@@ -40,6 +45,11 @@ describe("dashboard mutation authorization", () => {
     mocks.requireRepoAccess.mockRejectedValue(new Error("forbidden"));
 
     await expect(toggleRepoEnabled("repo-forged", true)).rejects.toThrow("forbidden");
+    expect(mocks.repoUpdate).not.toHaveBeenCalled();
+  });
+  it("cannot enable an owned repository that is now private", async () => {
+    vi.mocked(requirePublicRepository).mockRejectedValue(new Error("private"));
+    await expect(toggleRepoEnabled("repo-a", true)).rejects.toThrow("private");
     expect(mocks.repoUpdate).not.toHaveBeenCalled();
   });
 
