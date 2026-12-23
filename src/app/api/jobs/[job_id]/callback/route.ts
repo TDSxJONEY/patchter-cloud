@@ -8,6 +8,8 @@
  */
 
 import { prisma } from "@/lib/db";
+import { requirePublicJob } from "@/lib/job-policy";
+import { PUBLIC_ONLY } from "@/lib/public-repository";
 import { parseBearer, verifyJobToken } from "@/lib/jobs";
 
 type CallbackBody = {
@@ -83,6 +85,11 @@ export async function POST(
   if (!job) return Response.json({ error: "job not found" }, { status: 404 });
   if (job.status === "completed" || job.status === "failed") {
     return Response.json({ ok: true, deduped: true }); // retry after success: no double counting
+  }
+  try {
+    await requirePublicJob(jobId);
+  } catch {
+    return Response.json({ error: PUBLIC_ONLY }, { status: 403 });
   }
 
   const reviewStatus = status === "partial" ? "partial" : status;

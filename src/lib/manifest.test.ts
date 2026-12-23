@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/jobs/[job_id]/manifest/route";
 import { signJobToken } from "./jobs";
+import { requirePublicJob } from "./job-policy";
+vi.mock("./job-policy", () => ({ requirePublicJob: vi.fn() }));
 
 const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
@@ -34,6 +36,7 @@ async function manifest() {
 describe("review manifest", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(requirePublicJob).mockResolvedValue(job as never);
     db.$transaction.mockImplementation((fn) => fn(db));
     db.job.findUnique.mockResolvedValue(job);
     db.job.updateMany.mockResolvedValue({ count: 1 });
@@ -54,6 +57,14 @@ describe("review manifest", () => {
       where: expect.objectContaining({ pr: { repoId: "tenant-1-project", number: 3 } }),
     }));
     expect(keys).toHaveBeenCalledWith("tenant-1");
+  });
+  it("withholds keys and context when the repository becomes private after dispatch", async () => {
+    vi.mocked(requirePublicJob).mockRejectedValue(new Error("private"));
+    expect((await manifest()).status).toBe(403);
+    expect(mint).not.toHaveBeenCalled();
+    expect(keys).not.toHaveBeenCalled();
+    expect(db.review.findFirst).not.toHaveBeenCalled();
+    expect(db.job.updateMany).not.toHaveBeenCalled();
   });
 
   it.each([

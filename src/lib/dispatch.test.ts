@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchReviewJob, MANIFEST_TTL_SECONDS } from "./jobs";
+import { requirePublicJob } from "./job-policy";
+vi.mock("./job-policy", () => ({ requirePublicJob: vi.fn() }));
 
 vi.mock("jsonwebtoken", () => ({ default: { sign: () => "app-jwt" } }));
 
@@ -7,6 +9,7 @@ describe("runner dispatch", () => {
   const request = vi.fn<typeof fetch>();
 
   beforeEach(() => {
+    vi.mocked(requirePublicJob).mockReset().mockResolvedValue({} as never);
     vi.stubEnv("GITHUB_APP_ID", "1");
     vi.stubEnv("GITHUB_APP_PRIVATE_KEY", "test-key");
     vi.stubEnv("RUNNER_REPO", "service/runner");
@@ -51,6 +54,11 @@ describe("runner dispatch", () => {
   it("rejects an invalid runner path before contacting GitHub", async () => {
     vi.stubEnv("RUNNER_REPO", "service/../other");
     await expect(dispatchReviewJob({ jobId: "job" })).rejects.toThrow("RUNNER_REPO");
+    expect(request).not.toHaveBeenCalled();
+  });
+  it("never dispatches when a queued repository has become private", async () => {
+    vi.mocked(requirePublicJob).mockRejectedValue(new Error("public only"));
+    await expect(dispatchReviewJob({ jobId: "job" })).rejects.toThrow("public only");
     expect(request).not.toHaveBeenCalled();
   });
 

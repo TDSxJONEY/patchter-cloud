@@ -42,9 +42,11 @@ export async function GET(request: Request): Promise<Response> {
       continue;
     }
     try {
-      if (dispatchEnabled()) {
-        await dispatchReviewJob({ jobId: job.id });
+      if (!dispatchEnabled()) {
+        results.push({ jobId: job.id, outcome: "dispatch disabled" });
+        continue;
       }
+      await dispatchReviewJob({ jobId: job.id });
       await prisma.job.update({
         where: { id: job.id },
         data: { status: "dispatched", attempts: { increment: 1 }, error: null },

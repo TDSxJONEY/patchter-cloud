@@ -13,6 +13,8 @@ import { mintInstallationToken } from "@/lib/github/app";
 import { resolveLlmKeys } from "@/lib/byok";
 import { MANIFEST_TTL_SECONDS, parseBearer, verifyJobToken } from "@/lib/jobs";
 import { prisma } from "@/lib/db";
+import { requirePublicJob } from "@/lib/job-policy";
+import { PUBLIC_ONLY } from "@/lib/public-repository";
 
 /** Keys the runner should use: stored (decrypted) first, beta env as fallback. */
 async function resolveManifestKeys(installationId: string): Promise<{
@@ -48,6 +50,11 @@ export async function GET(
   }
   if (job.installation.suspended) {
     return blockJob(jobId, "installation suspended");
+  }
+  try {
+    await requirePublicJob(jobId);
+  } catch {
+    return Response.json({ error: PUBLIC_ONLY }, { status: 403 });
   }
 
   // Repo config lives on the Repo row keyed by (installation, full name).
