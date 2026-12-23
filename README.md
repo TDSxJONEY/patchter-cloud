@@ -113,6 +113,11 @@ commits. Review the SHA when upgrading the engine or workflow actions.
 
 ## 5. Verify the deployment
 
+Keep Vercel Functions close to the database. The included `vercel.json`
+selects Singapore (`sin1`) for Neon in `ap-southeast-1`. For other database
+regions, update `regions` before deploying. Check the webhook duration in
+GitHub after opening a PR. GitHub expects a response within 10 seconds.
+
 ```bash
 npm audit --omit=dev
 npm run lint
