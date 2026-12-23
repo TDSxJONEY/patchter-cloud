@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local, gitignored learning material and agent skills are outside the app.
+    "learning/**",
+    ".agents/**",
   ]),
 ]);
 
