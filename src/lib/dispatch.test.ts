@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dispatchReviewJob, verifyJobToken } from "./jobs";
+import { dispatchReviewJob, MANIFEST_TTL_SECONDS } from "./jobs";
 
 vi.mock("jsonwebtoken", () => ({ default: { sign: () => "app-jwt" } }));
 
@@ -42,8 +42,10 @@ describe("runner dispatch", () => {
     expect(dispatch.headers).toMatchObject({ Authorization: "Bearer runner-token" });
     const { ref, inputs } = JSON.parse(String(dispatch.body));
     expect(ref).toBe("main");
-    expect(inputs.job_id).toBe(job.jobId);
-    expect(verifyJobToken(job.jobId, inputs.exp, inputs.token)).toBe(true);
+    expect(inputs).toEqual({ job_id: job.jobId, exp: expect.stringMatching(/^\d+$/) });
+    const timeLeft = Number(inputs.exp) - Math.floor(Date.now() / 1000);
+    expect(timeLeft).toBeGreaterThan(0);
+    expect(timeLeft).toBeLessThanOrEqual(MANIFEST_TTL_SECONDS);
   });
 
   it("rejects an invalid runner path before contacting GitHub", async () => {

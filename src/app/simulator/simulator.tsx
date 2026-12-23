@@ -48,7 +48,7 @@ const SAMPLE_DIAGRAM = `sequenceDiagram
     participant E as Patchter Engine
     U->>G: opens pull request
     G->>W: pull_request webhook (HMAC-verified)
-    W->>A: workflow_dispatch(job_id, exp, token)
+    W->>A: workflow_dispatch(job_id, exp)
     A->>W: GET /manifest (single-use capability)
     W-->>A: repo, PR, installation token, BYOK keys
     A->>E: pip install patchter==pinned && run

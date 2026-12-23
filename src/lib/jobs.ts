@@ -62,7 +62,6 @@ export function verifyRunnerSecret(provided: string): boolean {
 /** Kick a workflow_dispatch run in the runner repo for this job. */
 export async function dispatchReviewJob(params: { jobId: string }): Promise<void> {
   const exp = Math.floor(Date.now() / 1000) + MANIFEST_TTL_SECONDS;
-  const token = signJobToken(params.jobId, exp);
   const repo = requireEnv("RUNNER_REPO");
   const workflow = requireEnv("RUNNER_WORKFLOW");
   const installationToken = await mintRunnerToken(repo);
@@ -73,7 +72,7 @@ export async function dispatchReviewJob(params: { jobId: string }): Promise<void
       method: "POST",
       body: JSON.stringify({
         ref: "main",
-        inputs: { job_id: params.jobId, exp: String(exp), token },
+        inputs: { job_id: params.jobId, exp: String(exp) },
       }),
       headers: { "Content-Type": "application/json" },
     },

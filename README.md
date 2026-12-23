@@ -14,8 +14,9 @@ GitHub App webhook -> Patchter Cloud -> workflow_dispatch -> patchter-runner
        +-- signed callback-+                 +------ Patchter engine
 ```
 
-The Cloud app owns the GitHub App private key. The runner receives only a
-single-use, short-lived HMAC capability and a short-lived installation token.
+The Cloud app owns the GitHub App private key. Cloud sends a job ID and expiry
+to the workflow. The runner signs its single-use manifest request locally
+and receives a short-lived GitHub installation token from Cloud.
 Dashboard reads and mutations are authorized through the signed-in user's
 installation membership.
 
@@ -99,6 +100,7 @@ uses the runner installation to start workflows, even when the pull request
 belongs to another account. Set `RUNNER_WORKFLOW` to `review.yml` and ensure
 the workflow is enabled on `main`.
 
+Deploy the runner that signs manifest requests locally before deploying Cloud.
 Configure these Actions secrets in the runner repository.
 
 | Secret | Value |
@@ -156,8 +158,11 @@ never be committed.
 
 ## Security and operational notes
 
-- Never expose `GITHUB_APP_PRIVATE_KEY`, `APP_RUNNER_SECRET`, `ENCRYPTION_KEY`,
-  or provider keys to the browser or runner repository.
+- Keep the App private key and encryption key in Cloud. Store the shared
+  runner secret in Cloud and Actions secrets. Never put credentials in
+  workflow inputs, repository files or browser code.
+- Use the public runner for public test repositories only. Public workflows
+  skip report uploads. The signed-in dashboard provides the saved trace.
 - Keep `DATABASE_URL` pooled and `DIRECT_URL` direct; migrations need the latter.
 - The free hosted tier is capped per installation. BYOK raises the configured
   cap but remains subject to repository and installation policy.
