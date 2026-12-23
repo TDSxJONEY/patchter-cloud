@@ -201,7 +201,7 @@ export default async function DashboardLayout({
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
+                  <DropdownMenuItem asChild onSelect={(event) => event.preventDefault()}>
                     <form
                       action={async () => {
                         "use server";

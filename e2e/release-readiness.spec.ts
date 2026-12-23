@@ -24,6 +24,29 @@ test.describe("release-readiness smoke tests", () => {
     await expect(page).toHaveURL(/\/api\/auth\/signin/);
   });
 
+  test("sign out clears the session and protects dashboard routes", async ({ browser }) => {
+    const userAState = process.env.E2E_USER_A_STATE ?? "e2e/.auth/user-a.json";
+    test.skip(!existsSync(userAState), "Run npm run e2e:seed and npm run e2e:auth first");
+
+    const context = await browser.newContext({ storageState: userAState });
+    const page = await context.newPage();
+    await page.goto("/dashboard");
+    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    const cookies = await context.cookies();
+    expect(cookies.some((cookie) => cookie.name.includes("authjs.session-token"))).toBe(false);
+
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/api\/auth\/signin/);
+    await page.goto("/onboarding");
+    await expect(page).toHaveURL(/\/api\/auth\/signin/);
+    await context.close();
+  });
+
   test("a second user cannot open the first user's review", async ({ browser }) => {
     const userBState = process.env.E2E_USER_B_STATE ?? "e2e/.auth/user-b.json";
     const reviewAId = process.env.E2E_USER_A_REVIEW_ID ?? "e2e-review-user-a";
