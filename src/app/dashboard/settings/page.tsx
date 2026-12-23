@@ -205,7 +205,8 @@ export default async function SettingsPage() {
                                     {repo.fullName}
                                   </span>
                                   <span className="shrink-0 text-xs leading-4 tabular-nums text-muted-foreground">
-                                    {repo.enabled ? "active" : "paused"} · {repo.dailyCap}/day
+                                    {repo.enabled ? "active" : "paused"}
+                                    {quota.tier === "byok" ? ` · ${repo.dailyCap}/day` : null}
                                   </span>
                                 </Link>
                               </li>

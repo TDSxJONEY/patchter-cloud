@@ -251,10 +251,10 @@ export function RepoRulesEditor({
           {tier === "free" ? (
             <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <p className="text-[13px] font-semibold leading-5 tabular-nums">
-                {repo.dailyCap} a day
+                {quota.effectiveCap} reviews per installation per day
               </p>
               <p className="text-xs leading-4 text-muted-foreground">
-                Applies once you add your own key.
+                Hosted tier limit. Your saved {repo.dailyCap}/day repository cap applies only with your own key.
               </p>
             </div>
           ) : (

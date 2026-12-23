@@ -49,13 +49,26 @@ test.describe("release-readiness smoke tests", () => {
     await page.getByText("Sign out", { exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
 
-    const cookies = await context.cookies();
-    expect(cookies.some((cookie) => cookie.name.includes("authjs.session-token"))).toBe(false);
+    await expect.poll(async () =>
+      (await context.cookies()).some((cookie) => cookie.name.includes("authjs.session-token")),
+    ).toBe(false);
 
     const dashboardResponse = await context.request.get("/dashboard");
     expect(dashboardResponse.url()).toMatch(/\/api\/auth\/signin/);
     const onboardingResponse = await context.request.get("/onboarding");
     expect(onboardingResponse.url()).toMatch(/\/api\/auth\/signin/);
+    await context.close();
+  });
+
+  test("hosted tier shows its applied limit in Settings", async ({ browser }) => {
+    const userAState = process.env.E2E_USER_A_STATE ?? "e2e/.auth/user-a.json";
+    test.skip(!existsSync(userAState), "Run npm run e2e:seed and npm run e2e:auth first");
+
+    const context = await browser.newContext({ storageState: userAState });
+    const page = await context.newPage();
+    await page.goto("/dashboard/settings");
+    await expect(page.getByText(/Free Hosted Tier · 10 reviews\/day/)).toBeVisible();
+    await expect(page.getByText(/50\/day/)).toHaveCount(0);
     await context.close();
   });
 
