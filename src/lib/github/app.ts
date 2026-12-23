@@ -41,10 +41,19 @@ export function createAppJwt(): string {
 /** Exchange the app JWT for a 1-hour installation token. */
 export async function mintInstallationToken(
   installationId: string,
+  scope?: { repositories: [string]; permissions: Record<string, "read" | "write"> },
 ): Promise<{ token: string; expiresAt: Date }> {
   const response = await fetch(
     `${API_ROOT}/app/installations/${encodeURIComponent(installationId)}/access_tokens`,
-    { method: "POST", headers: { ...API_HEADERS, Authorization: `Bearer ${createAppJwt()}` } },
+    {
+      method: "POST",
+      headers: {
+        ...API_HEADERS,
+        Authorization: `Bearer ${createAppJwt()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(scope),
+    },
   );
   if (!response.ok) {
     throw new GitHubAppError(
@@ -56,7 +65,27 @@ export async function mintInstallationToken(
   return { token: data.token, expiresAt: new Date(data.expires_at) };
 }
 
-/** Authenticated GitHub API call with an installation token. */
+/** The runner and the customer's repository can belong to different accounts. */
+export async function mintRunnerToken(repo: string): Promise<string> {
+  const name = repo.split("/")[1];
+  if (!/^[\w-]+\/[\w.-]+$/.test(repo) || name === "." || name === "..") {
+    throw new Error("RUNNER_REPO must be owner/repository");
+  }
+  const installation = await githubApi<{ id: number; suspended_at: string | null }>(
+    createAppJwt(),
+    `/repos/${repo}/installation`,
+  );
+  if (!Number.isSafeInteger(installation.id) || installation.id <= 0 || installation.suspended_at) {
+    throw new Error("Runner repository requires an active GitHub App installation");
+  }
+  const { token } = await mintInstallationToken(String(installation.id), {
+    repositories: [name],
+    permissions: { actions: "write" },
+  });
+  return token;
+}
+
+/** Authenticated GitHub API call with an app JWT or installation token. */
 export async function githubApi<T>(
   token: string,
   path: string,

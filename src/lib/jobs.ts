@@ -11,7 +11,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { optionalEnv, requireEnv } from "./env";
-import { githubApi, mintInstallationToken } from "./github/app";
+import { githubApi, mintRunnerToken } from "./github/app";
 
 export const MANIFEST_TTL_SECONDS = 600;
 
@@ -60,15 +60,12 @@ export function verifyRunnerSecret(provided: string): boolean {
 }
 
 /** Kick a workflow_dispatch run in the runner repo for this job. */
-export async function dispatchReviewJob(params: {
-  jobId: string;
-  installationId: string;
-}): Promise<void> {
+export async function dispatchReviewJob(params: { jobId: string }): Promise<void> {
   const exp = Math.floor(Date.now() / 1000) + MANIFEST_TTL_SECONDS;
   const token = signJobToken(params.jobId, exp);
   const repo = requireEnv("RUNNER_REPO");
   const workflow = requireEnv("RUNNER_WORKFLOW");
-  const { token: installationToken } = await mintInstallationToken(params.installationId);
+  const installationToken = await mintRunnerToken(repo);
   await githubApi(
     installationToken,
     `/repos/${repo}/actions/workflows/${workflow}/dispatches`,

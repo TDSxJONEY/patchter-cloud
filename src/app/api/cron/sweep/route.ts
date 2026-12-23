@@ -43,10 +43,7 @@ export async function GET(request: Request): Promise<Response> {
     }
     try {
       if (dispatchEnabled()) {
-        await dispatchReviewJob({
-          jobId: job.id,
-          installationId: job.installation.appInstallationId,
-        });
+        await dispatchReviewJob({ jobId: job.id });
       }
       await prisma.job.update({
         where: { id: job.id },

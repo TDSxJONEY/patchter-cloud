@@ -116,7 +116,6 @@ async function handlePullRequest(
   return dispatchOrBlock({
     jobId,
     installationId: installation.id,
-    appInstallationId: installation.appInstallationId,
     installationSuspended: installation.suspended,
     repo,
     review,
@@ -249,7 +248,6 @@ async function handleIssueComment(
   return dispatchOrBlock({
     jobId,
     installationId: installation.id,
-    appInstallationId: installation.appInstallationId,
     installationSuspended: installation.suspended,
     repo: repoRow,
     review,
@@ -355,12 +353,11 @@ async function handleInstallationSync(
 async function dispatchOrBlock(params: {
   jobId: string;
   installationId: string;
-  appInstallationId: string;
   installationSuspended: boolean;
   repo: { id: string; enabled: boolean; dailyCap: number };
   review: { id: string };
 }): Promise<{ handled: boolean; detail: string }> {
-  const { jobId, installationId, appInstallationId, installationSuspended, repo, review } = params;
+  const { jobId, installationId, installationSuspended, repo, review } = params;
   // Keys first, because the KEY SOURCE IS THE TIER: a stored LlmKey (BYOK)
   // unlocks the repo's own daily cap, while the beta-env fallback is the free
   // hosted tier — still dispatch-capable, so it never blocks, it only pins the
@@ -398,7 +395,7 @@ async function dispatchOrBlock(params: {
 
   if (dispatchEnabled()) {
     try {
-      await dispatchReviewJob({ jobId, installationId: appInstallationId });
+      await dispatchReviewJob({ jobId });
       await prisma.job.update({ where: { id: jobId }, data: { status: "dispatched" } });
       // The slot was reserved before dispatch, so failed attempts still count.
       return { handled: true, detail: `job ${jobId} dispatched` };

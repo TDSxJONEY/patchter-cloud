@@ -93,7 +93,13 @@ repositories.
 
 ## 4. Configure the runner
 
-In `TDSxJONEY/patchter-runner`, configure:
+Install the same GitHub App on the repository named by `RUNNER_REPO`
+(`owner/repository`). Give that installation Actions write access. Cloud
+uses the runner installation to start workflows, even when the pull request
+belongs to another account. Set `RUNNER_WORKFLOW` to `review.yml` and ensure
+the workflow is enabled on `main`.
+
+Configure these Actions secrets in the runner repository.
 
 | Secret | Value |
 | --- | --- |
